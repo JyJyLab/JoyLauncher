@@ -72,7 +72,7 @@ static const SDL_Color kSel = {70, 70, 96, 255};
 
 // 카테고리 화면 아래쪽 메뉴 (게임 외 항목). 실제로 있는 프로그램만 표시
 enum class MenuAct { Launch, Theme, FtpRecv, Frames, Refresh, Update, Language, Effects, BgmMenu, SoundCommon, SoundTheme, SoundOff, BgmVolume, BgmOrder, BgmNext, HbFav, XButton, PspEmu, N3dsEmu, EmuAssign, FolderSet, InstallHb, RestoreHb, Exit,
-                     CatRom, CatTheme, CatSystem };  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창)
+                     CatRom, CatTheme, CatSystem, CatHb };  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창)
 struct MenuItem {
     std::string label;
     std::string nro;
@@ -82,7 +82,8 @@ struct MenuItem {
 };
 // 켜짐 초록색은 메뉴 창 꾸밈(uistyle.cpp MenuStyle::on)
 static std::vector<MenuItem> gMenu;      // 옵션 창 맨 위: (기본 메뉴가 바뀌었을 때 알림 줄) · 롬 및 홈브루 · 테마 · 시스템 · 언어 · 업데이트 · 종료
-static std::vector<MenuItem> gRomMenu;   // 롬 및 홈브루 설정: 새로 고침 · 영상 장면 추출 · 홈브루 즐겨찾기 · 홈브루 메뉴·RetroArch·PPSSPP 실행
+static std::vector<MenuItem> gRomMenu;   // 롬 및 에뮬 설정: 롬 폴더 설정 · 에뮬레이터 지정 · (영상 장면 추출)  (#57)
+static std::vector<MenuItem> gHbMenu;    // 홈브루 설정: 홈브루 즐겨찾기 · 홈브루 메뉴·RetroArch·인식된 개별 에뮬 실행
 static std::vector<MenuItem> gThemeMenu; // 테마 설정: 테마 선택 · 화면 효과 · PC에서 테마 받기
 static std::vector<MenuItem> gSysMenu;   // 시스템 설정: BGM · 소리 설정 · X 버튼 · 기본 홈브루 메뉴 설정
 static std::vector<MenuItem> gBgmMenu;  // 옵션 창의 "BGM · 소리 설정" 에서 여는 창
@@ -232,33 +233,25 @@ static void BuildMenu() {
     bool hbReplaced = hb != HbKind::Self && HbInstalledRecord();
     std::string theme = gThemeName.empty() ? T("기본") : ThemeTitle(gThemeName);
     // 롬 및 홈브루 설정: 설정 줄 다음에 실행 줄 (홈브루 메뉴는 X 버튼으로도 실행)
+    // 롬 및 에뮬 설정 (#57)
     gRomMenu.clear();
-    gRomMenu.push_back({T("게임 목록 새로 고침 (롬·그림·영상을 넣거나 뺐을 때)"), "", MenuAct::Refresh});
-    if (gFramesPending > 0)
-        gRomMenu.push_back({Fmt(T("영상 장면 일괄 추출 (남은 게임 %d개)"), gFramesPending), "", MenuAct::Frames});
-    gRomMenu.push_back({Fmt(T("홈브루 즐겨찾기 목록 관리 (%d개)"), (int)gHbFav.size()), "", MenuAct::HbFav, !gHbFav.empty()});
-    for (const auto &m : HomebrewMenus()) gRomMenu.push_back({Fmt(T("실행: %s"), m.label.c_str()), m.nro, MenuAct::Launch, false, true});
-    if (SdExists("/switch/retroarch_switch.nro"))
-        gRomMenu.push_back({Fmt(T("실행: %s"), "RetroArch"), "/switch/retroarch_switch.nro", MenuAct::Launch});
-    // 기종별 에뮬레이터 지정 (#55): 개별 에뮬이 있는 기종 + 사용자가 바꾼 기종만 창에 보임
     {  // 롬 폴더 설정: 수동 기종 지정·에뮬 예외가 있는 폴더 수
         std::set<std::string> fs;
         for (const auto &kv : FolderSysMap()) fs.insert(kv.first);
         for (const auto &kv : FolderEmuMap()) fs.insert(kv.first);
-        gRomMenu.push_back({Fmt(T("롬 폴더 설정 (수동 지정 %d개)"), (int)fs.size()), "", MenuAct::FolderSet, !fs.empty()});
+        gRomMenu.push_back({Fmt(T("롬 폴더 설정 (기종·예외 에뮬, 수동 %d개)"), (int)fs.size()), "", MenuAct::FolderSet, !fs.empty()});
     }
-    gRomMenu.push_back({Fmt(T("에뮬레이터 지정 (바꾼 기종 %d개)"), (int)EmuOverrides().size()), "", MenuAct::EmuAssign, !EmuOverrides().empty()});
-    if (SdExists("/switch/ppsspp/PPSSPP.nro"))
-        gRomMenu.push_back({Fmt(T("실행: %s"), "PPSSPP"), "/switch/ppsspp/PPSSPP.nro", MenuAct::Launch});
-    if (SdExists("/switch/ppsspp-nx/PPSSPP.nro"))
-        gRomMenu.push_back({Fmt(T("실행: %s"), "PPSSPP-nx"), "/switch/ppsspp-nx/PPSSPP.nro", MenuAct::Launch});
-    for (const char *n : {"/switch/NetherSX2.nro", "/switch/nethersx2/NetherSX2.nro"})
-        if (SdExists(n)) { gRomMenu.push_back({Fmt(T("실행: %s"), "NetherSX2"), n, MenuAct::Launch}); break; }
-    for (const char *n : {"/switch/dekopon.nro", "/switch/dekopon/dekopon.nro"})
-        if (SdExists(n)) { gRomMenu.push_back({Fmt(T("실행: %s"), "Dekopon"), n, MenuAct::Launch}); break; }
-    for (const char *n : {"/switch/raikopon.nro", "/switch/raikopon/raikopon.nro"})
-        if (SdExists(n)) { gRomMenu.push_back({Fmt(T("실행: %s"), "Raikopon"), n, MenuAct::Launch}); break; }
-    // 테마 설정
+    gRomMenu.push_back({Fmt(T("에뮬레이터 지정 (기종별, 바꾼 기종 %d개)"), (int)EmuOverrides().size()), "", MenuAct::EmuAssign, !EmuOverrides().empty()});
+    if (gFramesPending > 0)
+        gRomMenu.push_back({Fmt(T("영상 장면 일괄 추출 (남은 게임 %d개)"), gFramesPending), "", MenuAct::Frames});
+    // 홈브루 설정
+    gHbMenu.clear();
+    gHbMenu.push_back({Fmt(T("홈브루 즐겨찾기 목록 관리 (%d개)"), (int)gHbFav.size()), "", MenuAct::HbFav, !gHbFav.empty()});
+    for (const auto &m : HomebrewMenus()) gHbMenu.push_back({Fmt(T("실행: %s"), m.label.c_str()), m.nro, MenuAct::Launch, false, true});
+    if (SdExists("/switch/retroarch_switch.nro"))
+        gHbMenu.push_back({Fmt(T("실행: %s"), "RetroArch"), "/switch/retroarch_switch.nro", MenuAct::Launch});
+    for (const auto &e : FoundEmus())  // 인식된 개별 에뮬 (/switch 2단계, 폴더 이름 자유)
+        gHbMenu.push_back({Fmt(T("실행: %s"), e.label.c_str()), e.path, MenuAct::Launch});
     gThemeMenu.clear();
     gThemeMenu.push_back({Fmt(T("테마 선택 (현재: %s)"), theme.c_str()), "", MenuAct::Theme});
     gThemeMenu.push_back({Fmt(T("화면 효과 (움직임·전환): %s"), onOff[gEffects]), "", MenuAct::Effects, gEffects});
@@ -293,7 +286,9 @@ static void BuildMenu() {
     gMenu.clear();
     if (hbReplaced)
         gMenu.push_back({Fmt(T("Joy Launcher 를 기본 홈브루 메뉴로 다시 설정 (현재: %s)"), HbKindName(hb)), "", MenuAct::InstallHb});
-    gMenu.push_back({T("롬 및 홈브루 설정  (새로 고침 · 홈브루 즐겨찾기 · 홈브루 메뉴 실행)"), "", MenuAct::CatRom});
+    gMenu.push_back({T("롬 새로고침 (롬·그림·영상을 넣거나 뺐을 때)"), "", MenuAct::Refresh});
+    gMenu.push_back({T("롬 및 에뮬 설정  (롬 폴더 · 에뮬레이터 지정)"), "", MenuAct::CatRom});
+    gMenu.push_back({T("홈브루 설정  (홈브루 즐겨찾기 · 실행)"), "", MenuAct::CatHb});
     gMenu.push_back({Fmt(T("테마 설정  (현재: %s)"), theme.c_str()), "", MenuAct::CatTheme});
     gMenu.push_back({T("시스템 설정  (BGM · 소리 · X 버튼 · 기본 홈브루 메뉴)"), "", MenuAct::CatSystem});
     gMenu.push_back({LanguageLabel(), "", MenuAct::Language});
@@ -302,12 +297,16 @@ static void BuildMenu() {
                      "", MenuAct::Update});
     gMenu.push_back({T("종료 (HOME)"), "", MenuAct::Exit});
 }
-// 옵션 창의 단계: 0 = 맨 위, 1 = 롬 및 홈브루 설정, 2 = 테마 설정, 3 = 시스템 설정
-static std::vector<MenuItem> &OptItems(int cat) { return cat == 1 ? gRomMenu : cat == 2 ? gThemeMenu : cat == 3 ? gSysMenu : gMenu; }
-static const char *OptTitle(int cat) {
-    return cat == 1 ? T("롬 및 홈브루 설정") : cat == 2 ? T("테마 설정") : cat == 3 ? T("시스템 설정") : T("옵션");
+// 옵션 창의 단계: 0 = 맨 위, 1 = 롬 및 에뮬 설정, 2 = 테마 설정, 3 = 시스템 설정, 4 = 홈브루 설정 (#57)
+static std::vector<MenuItem> &OptItems(int cat) {
+    return cat == 1 ? gRomMenu : cat == 2 ? gThemeMenu : cat == 3 ? gSysMenu : cat == 4 ? gHbMenu : gMenu;
 }
-static int OptCatOf(MenuAct m) { return m == MenuAct::CatRom ? 1 : m == MenuAct::CatTheme ? 2 : m == MenuAct::CatSystem ? 3 : 0; }
+static const char *OptTitle(int cat) {
+    return cat == 1 ? T("롬 및 에뮬 설정") : cat == 2 ? T("테마 설정") : cat == 3 ? T("시스템 설정") : cat == 4 ? T("홈브루 설정") : T("옵션");
+}
+static int OptCatOf(MenuAct m) {
+    return m == MenuAct::CatRom ? 1 : m == MenuAct::CatTheme ? 2 : m == MenuAct::CatSystem ? 3 : m == MenuAct::CatHb ? 4 : 0;
+}
 
 struct TextCache {
     SDL_Renderer *r = nullptr;
@@ -1082,7 +1081,7 @@ struct App {
     bool themePick = false;      // 테마 선택 창
     bool optPick = false;        // 옵션 창 (Y): 맨 위 = 분류(롬 및 홈브루 · 테마 · 시스템) · 언어 · 업데이트 · 종료
     int optSel = 0;
-    int optCat = 0;              // 옵션 창 단계 (OptItems): 0 = 맨 위, 1 = 롬 및 홈브루, 2 = 테마, 3 = 시스템
+    int optCat = 0;              // 옵션 창 단계 (OptItems): 0 = 맨 위, 1 = 롬 및 에뮬, 2 = 테마, 3 = 시스템, 4 = 홈브루
     bool bgmPick = false;        // BGM 창 (옵션 창 위에 한 겹 더)
     int bgmSel = 0;
     bool hbPick = false;         // 홈브루 즐겨찾기 창 (옵션 창 위에 한 겹 더): SD 의 nro 를 골라 넣고 빼기
@@ -3989,7 +3988,7 @@ int main(int argc, char **argv) {
         a.catSel = wantCat;
         a.catTop = CenterTop(a.catSel, false);
     }
-    if (wantOpt >= 0) { a.optPick = true; a.optCat = std::max(0, std::min(3, wantOptCat)); a.optSel = wantOpt; Clamp(a); }
+    if (wantOpt >= 0) { a.optPick = true; a.optCat = std::max(0, std::min(4, wantOptCat)); a.optSel = wantOpt; Clamp(a); }
     if (wantBgm) {
         BuildMenu();
         a.bgmPick = true;
@@ -4694,7 +4693,7 @@ int main(int argc, char **argv) {
         }
         if (b == 2) {  // X: 홈브루 메뉴 (이전 기본 메뉴 → sphaira → nx-hbmenu → 기타 백업)
             if (!gXButton) return;  // 옵션에서 끔
-            for (const auto &m : gRomMenu)  // 홈브루 메뉴 실행 줄은 롬 및 홈브루 설정에 있음
+            for (const auto &m : gHbMenu)  // 홈브루 메뉴 실행 줄은 홈브루 설정에 있음
                 if (m.hb) {
                     SaveState(a, true);
                     if (ChainLoad(a, m.nro, {})) running = false;

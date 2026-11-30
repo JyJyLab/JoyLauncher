@@ -158,7 +158,7 @@ NDS is shown and launched with the DraStic Switch port (`/switch/DrasticDS.nro`,
 
 **How the launcher is chosen (1.5.0+).** The Switch version **ignores the emulator named in list files** (launch / altemulator / nro in gamelist.xml or metadata.pegasus.txt) — those are for Android and PC (a deliberate difference from the Android version). Titles, descriptions and images are still read.
 
-1. **Folder exception** — Options (Y) → «ROM & homebrew settings» → «ROM folder settings»: a different emulator for that folder only (highest priority)
+1. **Folder exception** — Options (Y) → «ROM & emulator settings» → «ROM folder settings»: a different emulator for that folder only (highest priority)
 2. **Folder → system** — a system set by hand in the same window, otherwise auto: folder name → parent folder → core name in the list (to judge the system only) → extension
 3. **System → emulator** — «Emulator assignment»: a standalone emulator, RetroArch core or any NRO chosen for that system
 4. **Auto** — the system default (standalone emulator → RetroArch core)
