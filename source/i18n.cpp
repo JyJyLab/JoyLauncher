@@ -281,6 +281,8 @@ const char *const kTable[][2] = {
     {"[A] 열기   [B] 닫기", "[A] Open   [B] Close"},
     {"[A] 선택   [B] 뒤로", "[A] Select   [B] Back"},
     {"[A] 선택   ◀ ▶ 조절   [B] 뒤로", "[A] Select   ◀ ▶ Adjust   [B] Back"},
+    {"새 버전 v%s 이 있습니다 (현재 v%s)  ·  [Y] 옵션 → 새 버전 받기", "New version v%s is available (current v%s)  ·  [Y] Options → get new version"},
+    {"[A] 확인", "[A] OK"},
 };
 
 // 실행 기록의 "선택 방법" 문구 조각

@@ -34,7 +34,7 @@ const char *kAndroidTag = "android-v";  // 안드로이드판 릴리스의 태�
 const char *kSwitchTag = "v";           // 스위치판 릴리스 (기본 테마 팩 zip 이 여기에 있음)
 
 // 최근 릴리스 목록 (새것부터). 한 저장소에 두 플랫폼의 릴리스가 섞여 있어 "latest" 하나로는 고를 수 없다
-std::string ReleasesApi(const char *repo) { return std::string("https://api.github.com/repos/") + repo + "/releases?per_page=30"; }
+std::string ReleasesApi(const char *repo) { return std::string("https://api.github.com/repos/") + repo + "/releases?per_page=100"; }  // 같은 저장소에 릴리스 4종 (#56)
 
 bool HttpGet(const std::string &url, std::string &out, std::string &err) {
     std::string e;

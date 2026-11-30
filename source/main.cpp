@@ -1062,6 +1062,7 @@ struct App {
     int emuSel = 0;
     std::vector<EmuChoice> emuList;
     std::string emuKey, emuSystem;  // 고른 것을 적어 둘 이름(롬 폴더·카테고리), 그 기종
+    std::string messageHint;     // 확인 창 아래 안내 ("" = [B] 닫기)
     bool exitAsk = false;        // 맨 위 화면에서 B: 종료 확인
     bool rootPick = false;       // 롬 폴더 고르기 창 (처음 실행·옵션·게임 없음 화면) — 고른 폴더는 roots.txt 에 저장
     bool rootFirst = false;      // 처음 실행 때 연 창 (B = 나중에)
@@ -3342,7 +3343,7 @@ static void Render(App &a) {
         NoticeBox(a, Menu(), (W - PopW(800)) / 2, top, PopW(800), boxH, a.messageColor);
         for (int i = 0; i < (int)lines.size(); i++)
             DrawText(a, i ? a.fInfo : a.fList, lines[i], W / 2, top + 30 + i * lh + (i ? 4 : 0), kWhite, PopW(800) - 40, 1, 0, 0, kScrollMsg);
-        DrawText(a, a.fInfo, PadHint(T("[B] 닫기")), W / 2, top + 50 + n * lh, kWhite, 0, 1);
+        DrawText(a, a.fInfo, PadHint(a.messageHint.empty() ? std::string(T("[B] 닫기")) : a.messageHint), W / 2, top + 50 + n * lh, kWhite, 0, 1);
     } else if (!a.message.empty() && SDL_GetTicks() < a.messageUntil) {
         // 여러 줄 알림 ("\n" 으로 나눔): 줄마다 가운데 정렬, 한 번에 보이게
         std::vector<std::string> lines;
@@ -4747,6 +4748,7 @@ int main(int argc, char **argv) {
         if (a.messageModal) {  // 알림: B(또는 A)로 닫고, 그 외 입력은 무시
             if (b == 1 || b == 0) {
                 a.messageModal = false;
+                a.messageHint.clear();
                 a.message.clear();
             }
             return;
@@ -5060,6 +5062,7 @@ int main(int argc, char **argv) {
         printf("%s", std::string(std::istreambuf_iterator<char>(rf), {}).c_str());
         return 0;
     }
+    bool updateAlertPending = false;
     bool updateNotified = gAutoUpdate != "on" || gShotMode || gDemo || !UpdaterEnabled();
     while (running) {
         if (a.folderPicking) {  // 파일 관리자에서 돌아옴: 고른 폴더 적용 (취소면 창 그대로)
@@ -5083,9 +5086,17 @@ int main(int argc, char **argv) {
                     gUpdate = info;
                     gUpdateFound = true;
                     BuildMenu();
-                    if (!a.messageModal) Notice(a, PadHint(Fmt(T("새 버전 v%s 이 있습니다  ·  [Y] 옵션 → 새 버전 받기"), info.version.c_str())), kMsgBlue, 5000);
+                    updateAlertPending = true;  // 실행할 때마다 알림 창 (A 로 확인) (#56)
                 }
             }
+        }
+        // 새 버전 알림 창: 다른 확인 창·옵션 창이 닫혀 있을 때 띄움
+        if (updateAlertPending && !a.messageModal && !a.optPick && !a.themePick && !a.appPick && !a.ftpOpen && !a.exitAsk && !a.folderPicking) {
+            updateAlertPending = false;
+            a.message = PadHint(Fmt(T("새 버전 v%s 이 있습니다 (현재 v%s)  ·  [Y] 옵션 → 새 버전 받기"), gUpdate.version.c_str(), CurrentVersion()));
+            a.messageColor = kMsgBlue;
+            a.messageModal = true;
+            a.messageHint = T("[A] 확인");
         }
         // 기기 화면 크기: 창을 만든 직후에는 시스템 막대를 숨기기 전 값일 수 있어 프레임마다 확인한다
         if (UpdateScale(a)) {
