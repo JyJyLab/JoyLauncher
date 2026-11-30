@@ -71,7 +71,7 @@ static const SDL_Color kDark = {20, 20, 26, 255};
 static const SDL_Color kSel = {70, 70, 96, 255};
 
 // 카테고리 화면 아래쪽 메뉴 (게임 외 항목). 실제로 있는 프로그램만 표시
-enum class MenuAct { Launch, Theme, FtpRecv, Frames, Refresh, Update, Language, Effects, BgmMenu, SoundCommon, SoundTheme, SoundOff, BgmVolume, BgmOrder, BgmNext, HbFav, XButton, PspEmu, N3dsEmu, InstallHb, RestoreHb, Exit,
+enum class MenuAct { Launch, Theme, FtpRecv, Frames, Refresh, Update, Language, Effects, BgmMenu, SoundCommon, SoundTheme, SoundOff, BgmVolume, BgmOrder, BgmNext, HbFav, XButton, PspEmu, N3dsEmu, EmuAssign, FolderSet, InstallHb, RestoreHb, Exit,
                      CatRom, CatTheme, CatSystem };  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창)
 struct MenuItem {
     std::string label;
@@ -107,6 +107,7 @@ static bool gBgmLive = false;               // 시작 준비가 끝남 (그 전�
 static int gBgmVolume = 60;                 // 0~100
 static bool gBgmShuffle = false;
 static bool gEffects = true;      // 설정: 화면 효과 (effects=on/off)
+static std::vector<std::string> gRoots;  // 롬 루트 폴더들
 static std::string gPspEmu = "auto";   // 설정: PSP 에뮬 (psp_emu=auto/ppsspp/ppsspp-nx)
 static std::string g3dsEmu = "auto";   // 설정: 3DS 에뮬 (n3ds_emu=auto/dekopon/raikopon)
 // 테마 빌더의 안드로이드판 미리보기 (스위치 실기에서는 항상 false): X = BGM, 앱 즐겨찾기, [+][-] → START·SELECT
@@ -239,14 +240,14 @@ static void BuildMenu() {
     for (const auto &m : HomebrewMenus()) gRomMenu.push_back({Fmt(T("실행: %s"), m.label.c_str()), m.nro, MenuAct::Launch, false, true});
     if (SdExists("/switch/retroarch_switch.nro"))
         gRomMenu.push_back({Fmt(T("실행: %s"), "RetroArch"), "/switch/retroarch_switch.nro", MenuAct::Launch});
-    // 에뮬레이터 고르기: 둘 다 설치돼 있을 때만 메뉴를 보임 (하나만 있으면 그것을 자동 사용)
-    auto emuLabel = [](const std::string &v, const char *a, const char *an, const char *b, const char *bn) {
-        return v == a ? std::string(an) : v == b ? std::string(bn) : std::string(T("자동"));
-    };
-    if (EmuInstalled("ppsspp") && EmuInstalled("ppsspp-nx"))
-        gRomMenu.push_back({Fmt(T("PSP 에뮬레이터: %s"), emuLabel(gPspEmu, "ppsspp", "PPSSPP", "ppsspp-nx", "PPSSPP-nx").c_str()), "", MenuAct::PspEmu});
-    if (EmuInstalled("dekopon") && EmuInstalled("raikopon"))
-        gRomMenu.push_back({Fmt(T("3DS 에뮬레이터: %s"), emuLabel(g3dsEmu, "dekopon", "Dekopon", "raikopon", "Raikopon").c_str()), "", MenuAct::N3dsEmu});
+    // 기종별 에뮬레이터 지정 (#55): 개별 에뮬이 있는 기종 + 사용자가 바꾼 기종만 창에 보임
+    {  // 롬 폴더 설정: 수동 기종 지정·에뮬 예외가 있는 폴더 수
+        std::set<std::string> fs;
+        for (const auto &kv : FolderSysMap()) fs.insert(kv.first);
+        for (const auto &kv : FolderEmuMap()) fs.insert(kv.first);
+        gRomMenu.push_back({Fmt(T("롬 폴더 설정 (수동 지정 %d개)"), (int)fs.size()), "", MenuAct::FolderSet, !fs.empty()});
+    }
+    gRomMenu.push_back({Fmt(T("에뮬레이터 지정 (바꾼 기종 %d개)"), (int)EmuOverrides().size()), "", MenuAct::EmuAssign, !EmuOverrides().empty()});
     if (SdExists("/switch/ppsspp/PPSSPP.nro"))
         gRomMenu.push_back({Fmt(T("실행: %s"), "PPSSPP"), "/switch/ppsspp/PPSSPP.nro", MenuAct::Launch});
     if (SdExists("/switch/ppsspp-nx/PPSSPP.nro"))
@@ -930,6 +931,11 @@ static void SaveSettings() {
     o << T("# 에뮬레이터: psp_emu = auto/ppsspp/ppsspp-nx, n3ds_emu = auto/dekopon/raikopon (auto = 있는 것 중 앞의 것)") << "\n";
     o << "psp_emu=" << gPspEmu << "\n";
     o << "n3ds_emu=" << g3dsEmu << "\n";
+    o << T("# 기종별 에뮬레이터 (옵션 \"에뮬레이터 지정\"): emu.<기종>=core:<RetroArch 코어> 또는 nro:<경로>. 없는 기종 = 자동") << "\n";
+    for (const auto &kv : EmuOverrides()) o << "emu." << kv.first << "=" << kv.second << "\n";
+    o << T("# 롬 폴더 설정 (옵션 \"롬 폴더 설정\"): folder_sys=<폴더>|<기종 또는 skip>, folder_emu=<폴더>|core:<코어> 또는 nro:<경로> (가장 우선)") << "\n";
+    for (const auto &kv : FolderSysMap()) o << "folder_sys=" << kv.first << "|" << kv.second << "\n";
+    for (const auto &kv : FolderEmuMap()) o << "folder_emu=" << kv.first << "|" << kv.second << "\n";
 }
 
 static void LoadSettings() {
@@ -959,7 +965,28 @@ static void LoadSettings() {
         if (line.rfind("x_button=", 0) == 0) gXButton = line.substr(9) != "off";
         if (line.rfind("psp_emu=", 0) == 0) { std::string v = line.substr(8); gPspEmu = v == "ppsspp" || v == "ppsspp-nx" ? v : "auto"; }
         if (line.rfind("n3ds_emu=", 0) == 0) { std::string v = line.substr(9); g3dsEmu = v == "dekopon" || v == "raikopon" ? v : "auto"; }
+        for (const char *k : {"folder_sys=", "folder_emu="})
+            if (line.rfind(k, 0) == 0 && line.find('|') != std::string::npos) {
+                std::string v = line.substr(11);
+                size_t bar = v.rfind('|');
+                (k[7] == 's' ? SetFolderSys : SetFolderEmu)(v.substr(0, bar), v.substr(bar + 1));
+            }
+        if (line.rfind("emu.", 0) == 0 && line.find('=') != std::string::npos) {
+            size_t eq = line.find('=');
+            SetEmuOverride(line.substr(4, eq - 4), line.substr(eq + 1));
+        }
     }
+    // 1.4.x 의 PSP·3DS 에뮬 고르기 -> 기종별 지정으로 옮김
+    auto migrate = [](std::string &v, const char *sys, std::initializer_list<std::pair<const char *, const char *>> paths) {
+        if (v == "auto") return;
+        if (GetEmuOverride(sys).empty())
+            for (const auto &p : paths)
+                if (v == p.first && SdExists(p.second)) { SetEmuOverride(sys, std::string("nro:") + p.second); break; }
+        v = "auto";
+    };
+    migrate(gPspEmu, "psp", {{"ppsspp", "/switch/ppsspp/PPSSPP.nro"}, {"ppsspp-nx", "/switch/ppsspp-nx/PPSSPP.nro"}});
+    migrate(g3dsEmu, "3ds", {{"dekopon", "/switch/dekopon.nro"}, {"dekopon", "/switch/dekopon/dekopon.nro"},
+                             {"raikopon", "/switch/raikopon.nro"}, {"raikopon", "/switch/raikopon/raikopon.nro"}});
     SetEmuPrefs(gPspEmu, g3dsEmu);
     if (!haveSound && oldBgm >= 0) gSound = oldBgm == 1 ? "common" : "off";  // 예전 설정: BGM 을 켜 두었으면 공통 BGM
     ApplyLanguage();
@@ -1061,6 +1088,18 @@ struct App {
     bool hbPick = false;         // 홈브루 즐겨찾기 창 (옵션 창 위에 한 겹 더): SD 의 nro 를 골라 넣고 빼기
     int hbSel = 0;
     std::vector<Game> hbList;    // 고를 수 있는 nro (/switch 아래 두 단계)
+    // 에뮬레이터 지정 창 (#55): 1 기종 목록 · 2 실행기 고르기 · 3 기종 추가 · 4 NRO 고르기(파일 탐색)
+    std::string messageHint;     // 확인 창 아래 안내 ("" = [B] 닫기)
+    int emuView = 0;
+    int emuSel = 0;
+    std::string emuSys;          // 2·4 단계에서 다루는 기종 id
+    std::string emuFolder;       // 롬 폴더 설정에서 연 경우 그 폴더 (2·4 단계의 지정이 폴더 예외로 감)
+    std::string hiddenBase;      // 숨은 폴더 찾기 위치 (10 단계)
+    int folderBack = 5;          // 폴더 상세(6)에서 B: 5 롬 폴더 목록 / 10 숨은 폴더 목록
+    bool browseDirs = false;     // 4 단계를 폴더 고르기로 (숨은 폴더 찾기 위치)
+    std::string browseDir = "/switch";
+    struct EmuRow { std::string label, value, note; bool on = false; };
+    std::vector<EmuRow> emuRows;
     bool exitAsk = false;        // 맨 위 화면에서 B: 종료 확인
     std::vector<std::string> themeList;  // [0] = 기본, 그다음 테마 폴더 이름, 끝에 내려받기 항목
     std::vector<std::string> themeTitles;  // themeList 와 같은 순서의 화면 이름
@@ -2954,6 +2993,260 @@ static void RenderHbPick(App &a) {
              m.dim, 0, 1);
 }
 
+// ---------------------------------------------------------------- 에뮬레이터 지정 창 (#55)
+static std::string EmuSysName(const std::string &id) {
+    for (const auto &e : EmuSystems())
+        if (e.id == id) return e.name;
+    return id;
+}
+// 지정값을 사람이 읽는 이름으로
+static std::string EmuValueLabel(const std::string &sys, const std::string &v) {
+    if (v.empty()) {
+        for (const auto &e : EmuSystems())
+            if (e.id == sys && !e.autoLabel.empty()) return Fmt(T("자동 (%s)"), e.autoLabel.c_str());
+        return T("자동");
+    }
+    if (v.rfind("core:", 0) == 0) return "RetroArch · " + v.substr(5);
+    std::string p = v.substr(4);
+    for (const auto &f : FoundEmus())
+        if (f.path == p) return f.label;
+    return p;
+}
+static std::string FolderSys(const App &a, const std::string &dir);
+static void BuildEmuSystems(App &a) {
+    a.emuRows.clear();
+    std::vector<std::string> ids;
+    for (const auto &f : FoundEmus())
+        if (std::find(ids.begin(), ids.end(), f.sys) == ids.end()) ids.push_back(f.sys);
+    for (const auto &kv : EmuOverrides())
+        if (std::find(ids.begin(), ids.end(), kv.first) == ids.end()) ids.push_back(kv.first);
+    for (const auto &e : EmuSystems())  // 기종 표 순서로
+        if (std::find(ids.begin(), ids.end(), e.id) != ids.end()) {
+            std::string v = GetEmuOverride(e.id);
+            int ex = 0;
+            for (const auto &kv : FolderEmuMap()) ex += FolderSys(a, kv.first) == e.id;
+            std::string note = EmuValueLabel(e.id, v) + (ex ? Fmt(T("  ·  예외 폴더 %d개"), ex) : std::string());
+            a.emuRows.push_back({e.name, e.id, note, !v.empty()});
+        }
+    a.emuRows.push_back({T("기종 추가…"), "+", "", false});
+}
+static void BuildEmuChoice(App &a) {
+    a.emuRows.clear();
+    bool fm = !a.emuFolder.empty();
+    auto fe = FolderEmuMap().find(a.emuFolder);
+    std::string cur = fm ? (fe == FolderEmuMap().end() ? "" : fe->second) : GetEmuOverride(a.emuSys);
+    if (fm) a.emuRows.push_back({T("없음 (기종 설정 따름)"), "auto", EmuValueLabel(a.emuSys, GetEmuOverride(a.emuSys)), cur.empty()});
+    else a.emuRows.push_back({T("자동"), "auto", EmuValueLabel(a.emuSys, ""), cur.empty()});
+    for (const auto &f : FoundEmus())
+        if (f.sys == a.emuSys) a.emuRows.push_back({f.label, "nro:" + f.path, f.path, cur == "nro:" + f.path});
+    for (const auto &e : EmuSystems())
+        if (e.id == a.emuSys)
+            for (const auto &c : e.cores) a.emuRows.push_back({"RetroArch · " + c, "core:" + c, T("RetroArch 코어"), cur == "core:" + c});
+    bool custom = cur.rfind("nro:", 0) == 0;
+    for (const auto &r : a.emuRows) custom = custom && r.value != cur;
+    if (custom) a.emuRows.push_back({cur.substr(4), cur, T("직접 고른 NRO"), true});
+    a.emuRows.push_back({T("NRO 직접 선택…"), "browse", T("SD 에서 nro 파일 고르기"), false});
+}
+static void BuildEmuAddSys(App &a) {
+    a.emuRows.clear();
+    std::vector<std::string> shown;
+    BuildEmuSystems(a);
+    for (const auto &r : a.emuRows) shown.push_back(r.value);
+    a.emuRows.clear();
+    for (const auto &e : EmuSystems())
+        if (std::find(shown.begin(), shown.end(), e.id) == shown.end())
+            a.emuRows.push_back({e.name, e.id, e.cores.empty() ? std::string(T("코어 없음")) : Fmt(T("코어 %d개"), (int)e.cores.size()), false});
+}
+static std::string SdLocal(const std::string &p) {
+#ifdef __SWITCH__
+    return p;
+#else
+    const char *root = getenv("JOY_SDROOT");
+    return root ? std::string(root) + p : p;
+#endif
+}
+static void BuildBrowse(App &a) {
+    a.emuRows.clear();
+    if (a.browseDir != "/") a.emuRows.push_back({T("◀ 상위 폴더"), "..", "", false});
+    std::vector<std::string> dirs, files;
+    if (DIR *d = opendir(SdLocal(a.browseDir).c_str())) {
+        while (dirent *e = readdir(d)) {
+            std::string n = e->d_name;
+            if (n[0] == '.') continue;
+            std::string full = (a.browseDir == "/" ? "" : a.browseDir) + "/" + n;
+            struct stat st;
+            if (stat(SdLocal(full).c_str(), &st) != 0) continue;
+            if (S_ISDIR(st.st_mode)) dirs.push_back(n);
+            else if (n.size() > 4 && strcasecmp(n.c_str() + n.size() - 4, ".nro") == 0) files.push_back(n);
+        }
+        closedir(d);
+    }
+    auto ci = [](const std::string &x, const std::string &y) { return strcasecmp(x.c_str(), y.c_str()) < 0; };
+    std::sort(dirs.begin(), dirs.end(), ci);
+    std::sort(files.begin(), files.end(), ci);
+    for (const auto &n : dirs) a.emuRows.push_back({"📁 " + n + "/", "d:" + n, "", false});
+    if (a.browseDirs) a.emuRows.insert(a.emuRows.begin() + (a.browseDir != "/" ? 1 : 0), {T("▶ 이 폴더에서 찾기"), "here", a.browseDir, false});
+    else for (const auto &n : files) a.emuRows.push_back({n, "f:" + n, "", false});
+}
+// ---------------------------------------------------------------- 롬 폴더 설정 (#55 3단)
+// 폴더의 자동 기종: 그 폴더 게임들이 판단된 기종 중 가장 많은 것 -> 폴더 이름. "" = 인식 안 됨
+static std::string FolderAutoSys(const App &a, const std::string &dir) {
+    if (FolderSysMap().count(dir)) {  // 수동 지정 폴더의 게임은 수동 기종이라 폴더 이름으로만 봄
+        std::string f = AutoSystemOfFolder(dir);
+        return f == "skip" ? "" : f;
+    }
+    std::map<std::string, int> cnt;
+    for (const auto &c : a.cols) {
+        if (c.virt) continue;
+        for (const auto &g : c.games)
+            if (!g.sys.empty() && g.file.compare(0, dir.size() + 1, dir + "/") == 0) cnt[g.sys]++;
+    }
+    std::string best;
+    for (const auto &kv : cnt)
+        if (best.empty() || kv.second > cnt[best]) best = kv.first;
+    if (!best.empty()) return best;
+    std::string f = AutoSystemOfFolder(dir);
+    return f == "skip" ? "" : f;
+}
+// 폴더의 실제 기종 (수동 우선)
+static std::string FolderSys(const App &a, const std::string &dir) {
+    auto it = FolderSysMap().find(dir);
+    return it != FolderSysMap().end() ? it->second : FolderAutoSys(a, dir);
+}
+static std::vector<std::string> RomFolders() {
+    std::vector<std::string> out;
+    for (const auto &r : gRoots) {
+        std::vector<std::string> names;
+        if (DIR *d = opendir(r.c_str())) {
+            while (dirent *e = readdir(d)) {
+                std::string n = e->d_name;
+                struct stat st;
+                if (n[0] != '.' && stat((r + "/" + n).c_str(), &st) == 0 && S_ISDIR(st.st_mode)) names.push_back(n);
+            }
+            closedir(d);
+        }
+        std::sort(names.begin(), names.end(), [](const std::string &x, const std::string &y) { return strcasecmp(x.c_str(), y.c_str()) < 0; });
+        for (const auto &n : names) out.push_back(r + "/" + n);
+    }
+    for (const auto *m : {&FolderSysMap(), &FolderEmuMap()})  // 하위 폴더에 둔 지정도 보이게
+        for (const auto &kv : *m)
+            if (std::find(out.begin(), out.end(), kv.first) == out.end()) out.push_back(kv.first);
+    return out;
+}
+static std::string ShortFolder(const std::string &dir) {
+    for (const auto &r : gRoots)
+        if (dir.compare(0, r.size() + 1, r + "/") == 0) return dir.substr(r.size() + 1);
+#ifndef __SWITCH__
+    if (const char *sd = getenv("JOY_SDROOT"))  // 데스크톱 시험: SD 경로로 보이게
+        if (dir.compare(0, strlen(sd), sd) == 0) return dir.substr(strlen(sd));
+#endif
+    return dir;
+}
+static void BuildFolderList(App &a) {
+    a.emuRows.clear();
+    a.emuRows.push_back({T("목록에 안 보이는 폴더 찾기…"), "?hidden", T("기종을 몰라 빠진 폴더 등"), false});
+    for (const auto &d : RomFolders()) {
+        auto ms = FolderSysMap().find(d);
+        auto me = FolderEmuMap().find(d);
+        std::string note;
+        if (ms != FolderSysMap().end()) note = ms->second == "skip" ? std::string(T("숨김")) : Fmt(T("수동 · %s"), EmuSysName(ms->second).c_str());
+        else {
+            std::string as = FolderAutoSys(a, d);
+            note = as.empty() ? std::string(T("인식 안 됨")) : Fmt(T("자동 · %s"), EmuSysName(as).c_str());
+        }
+        if (me != FolderEmuMap().end()) note += Fmt(T("  ·  에뮬 예외: %s"), EmuValueLabel("", me->second).c_str());
+        a.emuRows.push_back({ShortFolder(d), d, note, ms != FolderSysMap().end() || me != FolderEmuMap().end()});
+    }
+}
+static void BuildFolderDetail(App &a) {
+    a.emuRows.clear();
+    const std::string &d = a.emuFolder;
+    auto ms = FolderSysMap().find(d);
+    std::string as = FolderAutoSys(a, d);
+    std::string sysNote = ms == FolderSysMap().end() ? (as.empty() ? std::string(T("자동 · 인식 안 됨")) : Fmt(T("자동 · %s"), EmuSysName(as).c_str()))
+                          : ms->second == "skip" ? std::string(T("숨김")) : Fmt(T("수동 · %s"), EmuSysName(ms->second).c_str());
+    a.emuRows.push_back({T("게임 기종"), "sys", sysNote, ms != FolderSysMap().end()});
+    auto me = FolderEmuMap().find(d);
+    std::string fs = FolderSys(a, d);
+    std::string emuNote = me != FolderEmuMap().end() ? EmuValueLabel(fs, me->second)
+                          : Fmt(T("없음 (기종 설정: %s)"), fs.empty() || fs == "skip" ? "-" : EmuValueLabel(fs, GetEmuOverride(fs)).c_str());
+    a.emuRows.push_back({T("이 폴더만 다른 에뮬 (예외)"), "emu", emuNote, me != FolderEmuMap().end()});
+}
+static void BuildFolderSysPick(App &a) {
+    a.emuRows.clear();
+    auto ms = FolderSysMap().find(a.emuFolder);
+    std::string cur = ms == FolderSysMap().end() ? "" : ms->second;
+    std::string as = FolderAutoSys(a, a.emuFolder);
+    a.emuRows.push_back({T("자동"), "auto", as.empty() ? std::string(T("인식 안 됨")) : EmuSysName(as), cur.empty()});
+    a.emuRows.push_back({T("숨김 (목록에서 뺌)"), "skip", "", cur == "skip"});
+    for (const auto &e : EmuSystems()) a.emuRows.push_back({e.name, e.id, "", cur == e.id});
+}
+
+static void BuildHiddenRoots(App &a) {
+    a.emuRows.clear();
+    for (const auto &r : gRoots) a.emuRows.push_back({r, r, T("롬 루트"), false});
+    a.emuRows.push_back({T("폴더 직접 선택…"), "?browse", T("SD 의 다른 상위 폴더"), false});
+}
+static void BuildHidden(App &a) {
+    a.emuRows.clear();
+    std::set<std::string> dirs;
+    for (const auto &c : a.cols)
+        if (!c.virt)
+            for (const auto &g : c.games) dirs.insert(g.file.substr(0, g.file.find_last_of('/')));
+    for (const auto &h : FindHiddenFolders(a.hiddenBase, 3, dirs)) {
+        std::string rel = h.path.compare(0, a.hiddenBase.size() + 1, a.hiddenBase + "/") == 0 ? h.path.substr(a.hiddenBase.size() + 1) : h.path;
+        a.emuRows.push_back({rel, h.path, Fmt(T("%s  ·  파일 %d개 · .%s"), T(h.reason.c_str()), h.files, h.ext.c_str()), false});
+    }
+}
+
+static void RenderEmuView(App &a) {
+    static const char *kTitles[] = {"", "에뮬레이터 지정", "%s 실행기", "기종 추가", "NRO 고르기", "롬 폴더 설정", "%s", "%s 기종", "목록에 안 보이는 폴더 찾기", "", "안 보이는 폴더 · %s"};
+    std::string title = a.emuView == 2 && !a.emuFolder.empty() ? Fmt(T("%s 예외 실행기"), ShortFolder(a.emuFolder).c_str())
+                        : a.emuView == 2 ? Fmt(T(kTitles[2]), EmuSysName(a.emuSys).c_str())
+                        : a.emuView == 10 ? Fmt(T(kTitles[10]), ShortFolder(a.hiddenBase).c_str())
+                        : a.emuView == 4 && a.browseDirs ? std::string(T("찾을 폴더 고르기"))
+                        : a.emuView == 6 || a.emuView == 7 ? Fmt(T(kTitles[a.emuView]), ShortFolder(a.emuFolder).c_str())
+                                         : std::string(T(kTitles[a.emuView]));
+    if (a.emuView == 4) title += "  ·  " + a.browseDir;
+    int n = (int)a.emuRows.size();
+    int rows = std::max(1, std::min(n, (H - 16 - 150) / kRowH));
+    int bw = 980, bh = 150 + rows * kRowH;
+    int bx = (W - bw) / 2, by = std::max(8, (H - bh) / 2);
+    Fill(a, 0, 0, W, H, {0, 0, 0, 150});  // 뒤의 옵션 창 글자가 비치지 않게
+    MenuStyle m = Menu();
+    MenuPanel(a, m, bx, by, bw, bh);
+    DrawText(a, a.fBig, title, W / 2, by + 16, m.title, bw - 60, 1);
+    int top = std::max(0, std::min(a.emuSel - rows / 2, n - rows));
+    for (int i = 0; i < rows && top + i < n; i++) {
+        int idx = top + i;
+        int y = by + 66 + i * kRowH;
+        bool sel = idx == a.emuSel;
+        if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
+        const auto &r = a.emuRows[idx];
+        SDL_Color c = r.on ? m.on : sel ? m.selText : m.dim;
+        std::string lab = a.emuView == 2 || a.emuView == 7 ? std::string(r.on ? "● " : "○ ") + r.label : r.label;
+        int split = a.emuView == 5 ? 330 : a.emuView == 6 ? 400 : a.emuView == 10 ? 380 : a.emuView == 8 ? 560 : 440;
+        DrawText(a, a.fList, lab, bx + 32, y + 4, c, a.emuView == 4 && r.note.empty() ? bw - 64 : split, 0, 0, 0, sel ? kScroll : 0);
+        if (!r.note.empty()) DrawText(a, a.fInfo, r.note, bx + split + 50, y + 8, sel ? m.selText : m.dim, bw - split - 90, 0, 0, 0, sel ? kScroll : 0);
+    }
+    MenuScrollbar(a, m, bx, by, bw, rows, top, n);
+    const char *hint = a.emuView == 1 ? "[A] 실행기 고르기   [X] 자동으로 되돌리기   [B] 닫기"
+                       : a.emuView == 2 ? "[A] 지정   [B] 뒤로"
+                       : a.emuView == 3 ? "[A] 이 기종 지정   [B] 뒤로"
+                       : a.emuView == 5 ? "[A] 폴더 설정   [X] 자동으로 되돌리기   [B] 닫기"
+                       : a.emuView == 6 ? "[A] 바꾸기   [X] 자동 / 없음으로   [B] 뒤로"
+                       : a.emuView == 7 ? "[A] 지정   [B] 뒤로"
+                       : a.emuView == 8 ? "[A] 이 위치에서 찾기   [B] 뒤로"
+                       : a.emuView == 10 ? "[A] 기종·에뮬 지정   [B] 뒤로"
+                                        : "[A] 열기 / 고르기   [B] 뒤로";
+    DrawText(a, a.fInfo, T(hint), W / 2, by + bh - 70, m.dim, 0, 1);
+    if (a.emuView == 1) DrawText(a, a.fInfo, T("보이지 않는 기종은 자동 · 개별 에뮬은 /switch 아래 2단계에서 찾음"), W / 2, by + bh - 40, m.dim, 0, 1);
+    if (a.emuView == 4 && !a.browseDirs) DrawText(a, a.fInfo, T("롬 경로를 받지 않는 NRO 는 에뮬만 켜질 수 있음"), W / 2, by + bh - 40, m.dim, 0, 1);
+    if (a.emuView == 10) DrawText(a, a.fInfo, a.emuRows.empty() ? T("3단계 깊이까지 안 보이는 폴더 없음") : T("3단계 깊이까지 · 지정하면 그 폴더는 항상 읽음"), W / 2, by + bh - 40, m.dim, 0, 1);
+    if (a.emuView == 5) DrawText(a, a.fInfo, T("기본은 자동 · 필요한 폴더만 기종·에뮬 예외 지정 (하위 폴더에도 적용)"), W / 2, by + bh - 40, m.dim, 0, 1);
+    if (a.emuView == 6) DrawText(a, a.fInfo, T("실행기 우선순위: 폴더 예외 → 기종별 지정 → 자동"), W / 2, by + bh - 40, m.dim, 0, 1);
+}
+
 static bool Adjustable(MenuAct m) {
     return m == MenuAct::Language || m == MenuAct::Effects || m == MenuAct::XButton || m == MenuAct::BgmVolume || m == MenuAct::BgmOrder ||
            m == MenuAct::PspEmu || m == MenuAct::N3dsEmu;
@@ -3076,7 +3369,6 @@ static void RunFrameBatch(App &a) {
 }
 
 // 게임 목록: 저장해 둔 목록(library.cache)이 유효하면 그대로 쓰고, 아니면(또는 force) 롬 폴더를 다시 읽어 저장
-static std::vector<std::string> gRoots;
 
 // 카테고리 맨 앞에 "즐겨찾기" (즐겨찾기가 있을 때만). keepPos: 지금 보고 있는 카테고리 번호를 맞춰 줌
 static void RebuildFavorites(App &a, bool keepPos) {
@@ -3199,13 +3491,14 @@ static void Render(App &a) {
     if (a.bgmPick) RenderPopup(a, T("BGM · 소리 설정"), gBgmMenu, a.bgmSel, 760);
     if (a.themePick) RenderThemePick(a);
     if (a.hbPick) RenderHbPick(a);
+    if (a.emuView) RenderEmuView(a);
     if (a.exitAsk) RenderExitAsk(a);
     if (a.ftpOpen) RenderFtp(a);
     if (a.messageModal) {
         Fill(a, 0, 0, W, H, {0, 0, 0, 120});
         NoticeBox(a, Menu(), 240, 280, 800, 140, a.messageColor);
         DrawText(a, a.fList, a.message, W / 2, 310, kWhite, 760, 1, 0, 0, kScrollMsg);
-        DrawText(a, a.fInfo, T("[B] 닫기"), W / 2, 370, kWhite, 0, 1);
+        DrawText(a, a.fInfo, a.messageHint.empty() ? std::string(T("[B] 닫기")) : a.messageHint, W / 2, 370, kWhite, 0, 1);
     } else if (!a.message.empty() && SDL_GetTicks() < a.messageUntil) {
         // 여러 줄 알림 ("\n" 으로 나눔): 줄마다 가운데 정렬, 한 번에 보이게
         std::vector<std::string> lines;
@@ -3450,6 +3743,7 @@ static void LogLaunch(const App &a, const Game &g, const std::string &nro, const
     e += T("  롬 파일: ") + g.file + "\n";
     e += T("  원래 코어: ") + (g.metaCore.empty() ? std::string(T("(메타데이터에 없음)")) : g.metaCore) + "\n";
     e += T("  선택 방법: ") + (g.how.empty() ? std::string("?") : T(g.how)) + "\n";
+    if (!LastLaunchStage().empty()) e += T("  실행기 결정: ") + std::string(T(LastLaunchStage().c_str())) + "\n";
     e += T("  실행: ") + (nro.empty() ? std::string(T("(없음)")) : nro) + "\n";
     e += T("  결과: ") + result + "\n";
     entries.insert(entries.begin(), e);
@@ -3516,6 +3810,7 @@ int main(int argc, char **argv) {
     std::string wantTheme, wantLang;
     bool wantPick = false;
     bool wantHbPick = false;  // 데스크톱 확인용: 홈브루 게임즈 창
+    std::string wantEmu;
     bool wantFrames = false;
     bool wantFtp = false;
     bool wantBgm = false;  // 시험: BGM · 소리 설정 창을 열고 시작
@@ -3596,6 +3891,7 @@ int main(int argc, char **argv) {
         else if (s == "--demo") gDemo = true;
         else if (s == "--ftp") wantFtp = true;  // 시험: FTP 받기 화면을 열고 시작
         else if (s == "--hbpick") wantHbPick = true;
+        else if (s == "--emu" && i + 1 < argc) wantEmu = argv[++i];  // 시험: 에뮬레이터 지정 창 (sys / <기종 id> / add / browse:<폴더>)
         else if (s == "--bgm") wantBgm = true;
         else if (s == "--frames") wantFrames = true;
     }
@@ -3640,6 +3936,7 @@ int main(int argc, char **argv) {
 #endif
     gSystemLang = SystemLang();
     LoadSettings();
+    LoadEmus(gHome + "/cache/emus.txt");
     if (!wantLang.empty()) { gLanguage = wantLang; ApplyLanguage(); }
 #ifndef __SWITCH__
     if (const char *m = getenv("JOY_MARQUEE_MS")) gMarqueeShift = (Uint32)atoi(m);
@@ -3678,6 +3975,7 @@ int main(int argc, char **argv) {
         }
     }
     LoadCoreConfig(gHome + "/cores.txt");
+    if (!UserCoreProblems().empty()) SaveSettings();  // cores.txt [user] -> emu.<기종> 저장 (한 번만 옮김)
     LoadFavorites();
     LoadHbFav();
     LoadPlayCounts();
@@ -3772,6 +4070,22 @@ int main(int argc, char **argv) {
         a.hbPick = !a.hbList.empty();
         if (wantSel >= 0) a.hbSel = std::min(wantSel, (int)a.hbList.size() - 1);
     }
+    if (!wantEmu.empty()) {
+        a.optPick = true;
+        a.optCat = 1;
+        if (wantEmu == "folders") { a.emuView = 5; BuildFolderList(a); }
+        else if (wantEmu == "hroots") { a.emuView = 8; BuildHiddenRoots(a); }
+        else if (wantEmu.rfind("hbrowse:", 0) == 0) { a.browseDirs = true; a.browseDir = wantEmu.substr(8); a.emuView = 4; BuildBrowse(a); }
+        else if (wantEmu.rfind("hidden:", 0) == 0) { a.hiddenBase = wantEmu.substr(7); a.emuView = 10; BuildHidden(a); }
+        else if (wantEmu.rfind("folder:", 0) == 0) { a.emuFolder = wantEmu.substr(7); a.emuView = 6; BuildFolderDetail(a); }
+        else if (wantEmu.rfind("fsys:", 0) == 0) { a.emuFolder = wantEmu.substr(5); a.emuView = 7; BuildFolderSysPick(a); }
+        else if (wantEmu.rfind("femu:", 0) == 0) { a.emuFolder = wantEmu.substr(5); a.emuSys = FolderSys(a, a.emuFolder); a.emuView = 2; BuildEmuChoice(a); }
+        else if (wantEmu == "sys") { a.emuView = 1; BuildEmuSystems(a); }
+        else if (wantEmu == "add") { a.emuView = 3; BuildEmuAddSys(a); }
+        else if (wantEmu.rfind("browse:", 0) == 0) { a.emuView = 4; a.browseDir = wantEmu.substr(7); BuildBrowse(a); }
+        else { a.emuView = 2; a.emuSys = wantEmu; BuildEmuChoice(a); }
+        a.emuSel = std::max(0, std::min(wantSel, (int)a.emuRows.size() - 1));
+    }
     if (wantFrames) { gShotMode = false; RunFrameBatch(a); gShotMode = !shot.empty(); }
 
     if (!shot.empty()) {
@@ -3825,10 +4139,18 @@ int main(int argc, char **argv) {
     std::string hbNote = HbCheckOnStart();
     // cores.txt [user] 에 적은 코어가 스위치에 없으면 알림 (그 게임은 기본 코어로 실행)
     std::string coreNote = UserCoreProblems();
-    if (!coreNote.empty())
-        hbNote += (hbNote.empty() ? "" : "\n") +
-                  Fmt(T("cores.txt [user] 에 적은 코어가 없어 기본 코어로 실행합니다: %s · /retroarch/cores 의 파일 이름을 확인하세요"),
-                      coreNote.c_str());
+    if (!coreNote.empty()) {  // cores.txt 폐지: [user] 를 기종별 지정으로 옮긴 결과
+        BuildMenu();
+        std::string moved, skip;
+        size_t p = coreNote.find("MOVED:");
+        if (p != std::string::npos) moved = coreNote.substr(p + 6, coreNote.find('\n', p) - p - 6);
+        p = coreNote.find("SKIP:");
+        if (p != std::string::npos) skip = coreNote.substr(p + 5);
+        std::string msg = T("cores.txt 는 더 쓰지 않습니다 (옵션 \"에뮬레이터 지정\" 으로 대체, 파일은 cores.txt.old)");
+        if (!moved.empty()) msg += "\n" + Fmt(T("옮긴 기종: %s"), moved.c_str());
+        if (!skip.empty()) msg += "\n" + Fmt(T("옮기지 못한 항목: %s"), skip.c_str());
+        hbNote += (hbNote.empty() ? "" : "\n") + msg;
+    }
     if (!hbNote.empty()) {
         BuildMenu();
         a.message = hbNote;
@@ -4036,6 +4358,8 @@ int main(int argc, char **argv) {
             a.optPick = false;
             RunFrameBatch(a);
         } else if (m.act == MenuAct::Refresh) {
+            ScanEmus(true);
+            BuildMenu();
             SaveState(a);
             std::string log;
             LoadGames(a, true, log);
@@ -4051,6 +4375,16 @@ int main(int argc, char **argv) {
         } else if (m.act == MenuAct::Language || m.act == MenuAct::Effects || m.act == MenuAct::XButton || m.act == MenuAct::PspEmu ||
                    m.act == MenuAct::N3dsEmu) {
             adjust(m.act, 1);
+        } else if (m.act == MenuAct::FolderSet) {
+            a.emuView = 5;
+            a.emuFolder.clear();
+            a.emuSel = 0;
+            BuildFolderList(a);
+        } else if (m.act == MenuAct::EmuAssign) {
+            a.emuFolder.clear();
+            a.emuView = 1;
+            a.emuSel = 0;
+            BuildEmuSystems(a);
         } else if (m.act == MenuAct::HbFav) {
             a.hbList = ScanHomebrew(gHome + "/cache", gSelfNro).games;
             if (a.hbList.empty()) {
@@ -4101,6 +4435,7 @@ int main(int argc, char **argv) {
         if (a.messageModal) {  // 알림: B(또는 A)로 닫고, 그 외 입력은 무시
             if (b == 1 || b == 0) {
                 a.messageModal = false;
+                a.messageHint.clear();
                 a.message.clear();
             }
             return;
@@ -4126,6 +4461,141 @@ int main(int argc, char **argv) {
                 BuildMenu();
             }
             a.selChanged = SDL_GetTicks() - 1000;
+            return;
+        }
+        if (a.emuView) {
+            int n = (int)a.emuRows.size();
+            auto toSystems = [&](const std::string &focus) {
+                a.emuView = 1;
+                BuildEmuSystems(a);
+                a.emuSel = 0;
+                for (int i = 0; i < (int)a.emuRows.size(); i++)
+                    if (a.emuRows[i].value == focus) a.emuSel = i;
+            };
+            auto toFolder = [&](int row) {
+                a.emuView = 6;
+                BuildFolderDetail(a);
+                a.emuSel = row;
+            };
+            auto reloadLib = [&]() {  // 폴더 기종 지정이 바뀌면 게임 목록을 다시 읽음
+                SaveState(a);
+                std::string log;
+                LoadGames(a, true, log);
+                LoadState(a, true);
+            };
+            auto assign = [&](const std::string &v, bool warn) {
+                if (!a.emuFolder.empty()) {
+                    SetFolderEmu(a.emuFolder, v);
+                    SaveSettings();
+                    BuildMenu();
+                    if (warn) {
+                        a.message = T("지정함 · 롬 경로를 받지 않는 NRO 는 에뮬만 켜질 수 있습니다");
+                        a.messageColor = {60, 70, 120, 240};
+                        a.messageUntil = SDL_GetTicks() + 4000;
+                    }
+                    toFolder(1);
+                    return;
+                }
+                SetEmuOverride(a.emuSys, v);
+                SaveSettings();
+                BuildMenu();
+                if (warn) {
+                    a.message = T("지정함 · 롬 경로를 받지 않는 NRO 는 에뮬만 켜질 수 있습니다");
+                    a.messageColor = {60, 70, 120, 240};
+                    a.messageUntil = SDL_GetTicks() + 4000;
+                }
+                toSystems(a.emuSys);
+            };
+            if (n > 0 && b == 13) a.emuSel = (a.emuSel + n - 1) % n;
+            else if (n > 0 && b == 15) a.emuSel = (a.emuSel + 1) % n;
+            else if (b == 1) {
+                if (a.emuView == 1 || a.emuView == 5) a.emuView = 0;
+                else if (a.emuView == 4 && a.browseDirs) { a.browseDirs = false; a.emuView = 8; BuildHiddenRoots(a); a.emuSel = 0; }
+                else if (a.emuView == 4) { a.emuView = 2; BuildEmuChoice(a); a.emuSel = 0; }
+                else if (a.emuView == 8) { a.emuView = 5; BuildFolderList(a); a.emuSel = 0; }
+                else if (a.emuView == 10) { a.emuView = 8; BuildHiddenRoots(a); a.emuSel = 0; }
+                else if (a.emuView == 6 && a.folderBack == 10) {
+                    std::string f = a.emuFolder;
+                    a.emuView = 10;
+                    BuildHidden(a);
+                    a.emuSel = 0;
+                    for (int i = 0; i < (int)a.emuRows.size(); i++) if (a.emuRows[i].value == f) a.emuSel = i;
+                } else if (a.emuView == 6) {
+                    std::string f = a.emuFolder;
+                    a.emuView = 5;
+                    BuildFolderList(a);
+                    a.emuSel = 0;
+                    for (int i = 0; i < (int)a.emuRows.size(); i++) if (a.emuRows[i].value == f) a.emuSel = i;
+                } else if (a.emuView == 7 || (a.emuView == 2 && !a.emuFolder.empty())) toFolder(a.emuView == 7 ? 0 : 1);
+                else toSystems(a.emuSys);
+            } else if (b == 2 && (a.emuView == 5 || a.emuView == 6) && n > 0) {  // X: 자동 / 없음으로
+                std::string f = a.emuView == 5 ? a.emuRows[a.emuSel].value : a.emuFolder;
+                bool sysRow = a.emuView == 5 || a.emuRows[a.emuSel].value == "sys";
+                bool emuRow = a.emuView == 5 || a.emuRows[a.emuSel].value == "emu";
+                bool hadSys = FolderSysMap().count(f) > 0;
+                if (sysRow) SetFolderSys(f, "auto");
+                if (emuRow) SetFolderEmu(f, "");
+                SaveSettings();
+                BuildMenu();
+                if (sysRow && hadSys) reloadLib();
+                int keep = a.emuSel;
+                if (a.emuView == 5) BuildFolderList(a); else BuildFolderDetail(a);
+                a.emuSel = std::min(keep, (int)a.emuRows.size() - 1);
+            } else if (b == 2 && a.emuView == 1 && n > 0 && a.emuRows[a.emuSel].value != "+") {  // X: 자동으로
+                a.emuSys = a.emuRows[a.emuSel].value;
+                assign("auto", false);
+            } else if (b == 0 && n > 0) {
+                const auto r = a.emuRows[a.emuSel];
+                if (a.emuView == 5 && r.value == "?hidden") {
+                    a.emuView = 8; BuildHiddenRoots(a); a.emuSel = 0;
+                } else if (a.emuView == 8) {
+                    if (r.value == "?browse") { a.browseDirs = true; a.browseDir = "/"; a.emuView = 4; BuildBrowse(a); }
+                    else { a.hiddenBase = r.value; a.emuView = 10; BuildHidden(a); }
+                    a.emuSel = 0;
+                } else if (a.emuView == 4 && a.browseDirs && r.value == "here") {
+                    a.browseDirs = false;
+                    a.hiddenBase = SdLocal(a.browseDir == "/" ? "" : a.browseDir);
+                    a.emuView = 10; BuildHidden(a); a.emuSel = 0;
+                } else if (a.emuView == 10) {
+                    a.emuFolder = r.value; a.folderBack = 10;
+                    toFolder(0);
+                } else if (a.emuView == 5) {
+                    a.emuFolder = r.value; a.folderBack = 5;
+                    toFolder(0);
+                } else if (a.emuView == 6) {
+                    if (r.value == "sys") { a.emuView = 7; BuildFolderSysPick(a); a.emuSel = 0; for (int i = 0; i < (int)a.emuRows.size(); i++) if (a.emuRows[i].on) a.emuSel = i; }
+                    else { a.emuSys = FolderSys(a, a.emuFolder); a.emuView = 2; BuildEmuChoice(a); a.emuSel = 0; }
+                } else if (a.emuView == 7) {
+                    SetFolderSys(a.emuFolder, r.value);
+                    SaveSettings();
+                    BuildMenu();
+                    reloadLib();
+                    toFolder(0);
+                } else if (a.emuView == 1) {
+                    if (r.value == "+") { a.emuView = 3; BuildEmuAddSys(a); }
+                    else { a.emuSys = r.value; a.emuView = 2; BuildEmuChoice(a); }
+                    a.emuSel = 0;
+                } else if (a.emuView == 3) {
+                    a.emuSys = r.value; a.emuView = 2; BuildEmuChoice(a); a.emuSel = 0;
+                } else if (a.emuView == 2) {
+                    if (r.value == "browse") { a.emuView = 4; a.browseDir = "/switch"; BuildBrowse(a); a.emuSel = 0; }
+                    else assign(r.value, false);
+                } else {  // NRO 고르기
+                    if (r.value == "..") {
+                        size_t sl = a.browseDir.find_last_of('/');
+                        a.browseDir = sl == 0 ? "/" : a.browseDir.substr(0, sl);
+                        BuildBrowse(a); a.emuSel = 0;
+                    } else if (r.value.rfind("d:", 0) == 0) {
+                        a.browseDir = (a.browseDir == "/" ? "" : a.browseDir) + "/" + r.value.substr(2);
+                        BuildBrowse(a); a.emuSel = 0;
+                    } else {
+                        std::string p = (a.browseDir == "/" ? "" : a.browseDir) + "/" + r.value.substr(2);
+                        bool known = false;
+                        for (const auto &f : FoundEmus()) known = known || f.path == p;
+                        assign("nro:" + p, !known);
+                    }
+                }
+            }
             return;
         }
         if (a.bgmPick) {
@@ -4294,6 +4764,7 @@ int main(int argc, char **argv) {
         a.selChanged = SDL_GetTicks();
         Clamp(a);
     };
+    bool updateAlertPending = false;
     bool updateNotified = gAutoUpdate != "on" || gShotMode || gDemo;
 #ifdef __SWITCH__
     // 슬립·HOME: 런처가 멈추면 BGM 도 멈추고, 돌아오면 약 1초 동안 소리를 키우며 이어서 재생
@@ -4324,13 +4795,17 @@ int main(int argc, char **argv) {
                     gUpdate = info;
                     gUpdateFound = true;
                     BuildMenu();
-                    if (!a.messageModal) {
-                        a.message = Fmt(T("새 버전 v%s 이 있습니다  ·  Y 옵션에서 설치"), info.version.c_str());
-                        a.messageColor = {60, 70, 120, 240};
-                        a.messageUntil = SDL_GetTicks() + 5000;
-                    }
+                    updateAlertPending = true;  // 실행할 때마다 알림 창 (A 로 확인) (#56)
                 }
             }
+        }
+        // 새 버전 알림 창: 다른 확인 창·옵션 창이 닫혀 있을 때 띄움
+        if (updateAlertPending && !a.messageModal && !a.optPick && !a.themePick && !a.ftpOpen && !a.exitAsk && !a.emuView) {
+            updateAlertPending = false;
+            a.message = Fmt(T("새 버전 v%s 이 있습니다 (현재 v%s)  ·  Y 옵션에서 설치"), gUpdate.version.c_str(), CurrentVersion());
+            a.messageColor = {40, 80, 130, 245};
+            a.messageModal = true;
+            a.messageHint = T("[A] 확인");
         }
         SDL_Event e;
         while (SDL_PollEvent(&e)) {

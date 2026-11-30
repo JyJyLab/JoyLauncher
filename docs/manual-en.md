@@ -78,7 +78,7 @@ The current homebrew menu (`/hbmenu.nro`) is handled by type (judged from the pr
 | File / folder | Contents |
 |---|---|
 | `settings.txt` | settings (theme, language, BGM...; section 10) |
-| `cores.txt` | core mapping (section 5) |
+| `cache/emus.txt` | standalone emulators found (section 5) |
 | `library.cache` | saved game list (section 7) |
 | `cache/` | frames grabbed from videos (section 6) |
 | `themes/` | themes + guide `README.txt` (section 8) |
@@ -152,20 +152,26 @@ NDS is shown and launched with the DraStic Switch port (`/switch/DrasticDS.nro`,
 
 **PS2 · 3DS (1.4.0+):** with NetherSX2 for Switch (`/switch/NetherSX2.nro`) PS2 games (`.chd`, `.iso`, `.cso`, `.zso`...) and with Dekopon (`/switch/dekopon.nro`) 3DS games (`.cci`, `.3ds`, `.cxi`) are shown and launched directly. The system is decided by folder name (`PS2`, `Sony PlayStation 2`, `3DS`) and by the emulator in the list (AetherSX2/NetherSX2/PCSX2 → PS2, Citra/Lime3DS/Azahar... → 3DS). Both run only in title mode (hold **R** while starting a game); hide them with `NetherSX2` / `dekopon` in `hide_cores` of `settings.txt`. In Dekopon press **+ and −** together for its menu.
 
-**Choosing the emulator (1.4.1+):** for PSP (PPSSPP / PPSSPP-nx) and 3DS (Dekopon / Raikopon), **if only one is installed it is used automatically**. **If both are installed**, Options (Y) → «ROM & homebrew settings» shows «PSP emulator» / «3DS emulator» lines to pick Auto or either one (Auto = PPSSPP / Dekopon first). You can also set `psp_emu` (auto / ppsspp / ppsspp-nx) and `n3ds_emu` (auto / dekopon / raikopon) in `settings.txt`.
+**Standalone emulators found automatically (1.5.0+):** PPSSPP, PPSSPP-nx, DraStic, NetherSX2, Dekopon, Raikopon, mGBA and gpSP are found by file name up to **two folder levels under `/switch`** (any folder name, any case). The result is kept in `/JoyLauncher/cache/emus.txt` and refreshed by «Refresh game list».
 
 **Exception 2 – unsupported systems:** systems without a Switch emulator (PS3, GameCube/Wii/Wii U, PS Vita, Switch, Xbox, Windows/Android apps) are filtered by folder name and by the emulator named in the list (Dolphin, Yuzu, Vita3K...) so they are not mistaken for PS1 etc.
 
-The Android core named in the list is mapped to a Switch core in this order: `cores.txt` `[user]` → `cores.txt` `[auto]` → a Switch core with the same name → the system judged from the core/emulator name → folder name / extension. MAME games use MAME 2003-Plus or MAME 2010, whichever supports the romset.
+**How the launcher is chosen (1.5.0+).** The Switch version **ignores the emulator named in list files** (launch / altemulator / nro in gamelist.xml or metadata.pegasus.txt) — those are for Android and PC (a deliberate difference from the Android version). Titles, descriptions and images are still read.
 
-`/JoyLauncher/cores.txt` format: `android_core=switch_core[,next candidate...]`. A value starting with `/` is an nro path; `none` hides that core's games. Example: `snes9x2005_plus=snes9x`. (The comments in this file are Korean only.)
+1. **Folder exception** — Options (Y) → «ROM & homebrew settings» → «ROM folder settings»: a different emulator for that folder only (highest priority)
+2. **Folder → system** — a system set by hand in the same window, otherwise auto: folder name → parent folder → core name in the list (to judge the system only) → extension
+3. **System → emulator** — «Emulator assignment»: a standalone emulator, RetroArch core or any NRO chosen for that system
+4. **Auto** — the system default (standalone emulator → RetroArch core)
 
-- It also applies to packs whose list already names a Switch core (`…_libretro_libnx.nro`) and to games recognised by folder name. Use that core name on the left, e.g. FB Alpha 2012 for arcade: `fbneo=fbalpha2012`
-- A core name is `<name>` in `/retroarch/cores/<name>_libretro_libnx.nro`; the full file name also works.
-- If none of the cores you wrote exists, the setting is ignored and the default core is used. A notice appears at start and the launch log shows «cores.txt [user] ignored: core not found».
-- Do not edit `library.cache` by hand. It is rebuilt when cores or settings change, and your edit is lost.
+MAME games use MAME 2003-Plus or MAME 2010, whichever supports the romset.
 
-Every launch is logged in `/JoyLauncher/launch_log.txt` (last 20), including the original core and how the Switch core was chosen.
+- «Emulator assignment» lists only systems with a standalone emulator and systems you changed; add others with «Add system…». Choices: Auto / found emulators / installed RetroArch cores / **choose an NRO** from the SD card. [X] resets to Auto. Stored as `emu.<system>=core:<core>` or `nro:<path>` in `settings.txt`; 1.4.x `psp_emu` / `n3ds_emu` are migrated.
+- «ROM folder settings» shows each folder as «Auto · GBA», «Manual · …» or «Not recognized». Per folder: **Game system** (Auto / Hide / a system) and **Different emulator for this folder (exception)**. Settings apply to subfolders; the nearest folder wins. Stored as `folder_sys=<folder>|<system or skip>` and `folder_emu=<folder>|core:…/nro:…`.
+- «Find folders missing from the list…» scans a ROM root (or any SD folder) three levels deep and shows folders with files but no games, with the reason (unknown system, excluded system, no launcher, extension mismatch, under a list-file folder, set to hidden). Folders you assign are always read.
+- `cores.txt` is no longer used: on first start its `[user]` lines are moved to «Emulator assignment» and the file is renamed `cores.txt.old`.
+- Do not edit `library.cache` by hand.
+
+Every launch is logged in `/JoyLauncher/launch_log.txt` (last 20); the «Launcher chosen by» line shows folder exception / system setting / auto.
 
 ## 6. Images and video frames
 
@@ -178,7 +184,7 @@ Every launch is logged in `/JoyLauncher/launch_log.txt` (last 20), including the
 
 ## 7. Saved game list
 
-The game list is saved in `/JoyLauncher/library.cache` for a fast start, and re-read automatically when ROM folders, list files (including ES-DE `gamelists`), RetroArch cores, `cores.txt [user]`, `hide_cores` or the launcher version change. If you only added or removed ROM/image/video files, use **"Refresh game list"** in Options.
+The game list is saved in `/JoyLauncher/library.cache` for a fast start, and re-read automatically when ROM folders, list files (including ES-DE `gamelists`), RetroArch cores, folder system settings, `hide_cores` or the launcher version change. If you only added or removed ROM/image/video files, use **"Refresh game list"** in Options.
 
 ## 8. Themes
 
@@ -336,7 +342,8 @@ Other files in `/JoyLauncher/`: `homebrew_favorites.txt` holds the nro added to 
 ## 11. Troubleshooting
 
 - **A game is missing**: check that the Switch has a **RetroArch core** for the system (PSP: PPSSPP; section 5 display rule), that the system isn't hidden/excluded, that the ROM file exists and that its name is ASCII (section 4). After adding ROMs, use "Refresh game list".
-- **Wrong core**: read "Original core / Chosen by" in `launch_log.txt` and add a line to `[user]` in `cores.txt`.
+- **Wrong core**: check «Chosen by / Launcher chosen by» in `launch_log.txt` and change it in Options → «Emulator assignment» (whole system) or «ROM folder settings» (one folder).
+- **ROMs with Korean names do not start**: the Switch cannot read Korean file/folder names. Rename them on a PC with the helper **JoyRomName** (GitHub release `romname-v…`); list-file paths are fixed too and display names stay Korean.
 - **Doesn't return to the launcher after a game**: "Set Joy Launcher as the default homebrew menu" in Options. After an Atmosphere update, start the launcher once from the album and choose "Set again" (section 3).
 - **No images/descriptions for an ES-DE pack**: check that `/ES-DE/gamelists` and `/ES-DE/downloaded_media` were copied and that the ROM folder names match the ES-DE system names (section 4).
 - **"Games can't be started in album (applet) mode"**: the launcher was opened from the Album. Open it in title mode, e.g. by holding R while starting an installed game (section 3).

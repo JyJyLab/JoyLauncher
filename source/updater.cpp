@@ -26,7 +26,9 @@
 #endif
 
 namespace {
-const char *kLatestApi = "https://api.github.com/repos/JyJyLab/JoyLauncher/releases/latest";
+// 같은 저장소에 런처 스위치(v*)·안드로이드(android-v*)·빌더(builder-v*)·이름 정리(romname-v*) 릴리스가 함께 있다 (#56).
+// "Latest" 표시에 기대지 않고 전체 목록에서 v숫자 태그 중 가장 높은 버전을 고른다
+const char *kReleasesApi = "https://api.github.com/repos/JyJyLab/JoyLauncher/releases?per_page=100";
 const char *kAssetName = "joylauncher.nro";
 const char *kUserAgent = "JoyLauncher-Updater";
 
@@ -240,10 +242,46 @@ struct Asset {
     long long size = 0;
 };
 
+}  // namespace
+int CompareVersions(const std::string &a, const std::string &b);
+namespace {
+// 릴리스 목록에서 스위치 런처 릴리스(v숫자 태그, 초안·시험 배포 제외) 중 가장 높은 버전의 JSON 객체
+bool HttpGetLauncherRelease(std::string &out, std::string &err) {
+    std::string j;
+    if (!HttpGet(kReleasesApi, j, err)) return false;
+    size_t arr = j.find('[');
+    if (arr == std::string::npos) { err = T("릴리스 정보를 읽을 수 없습니다"); return false; }
+    std::string best, bestVer;
+    for (size_t o = j.find('{', arr); o != std::string::npos; ) {
+        size_t oend = MatchBracket(j, o);
+        if (oend == std::string::npos) break;
+        std::string obj = j.substr(o, oend - o + 1);
+        size_t tp = FindKey(obj, "tag_name", 0, obj.size());
+        std::string tag = tp == std::string::npos ? "" : ReadJsonString(obj, tp);
+        size_t dp = FindKey(obj, "draft", 0, obj.size()), pp = FindKey(obj, "prerelease", 0, obj.size());
+        bool skip = (dp != std::string::npos && obj[dp] == 't') || (pp != std::string::npos && obj[pp] == 't');
+        if (!skip && tag.size() > 1 && (tag[0] == 'v' || tag[0] == 'V') && isdigit((unsigned char)tag[1])) {
+            std::string ver = tag.substr(1);
+            if (bestVer.empty() || CompareVersions(ver, bestVer) > 0) { bestVer = ver; best = obj; }
+        }
+        // 다음 최상위 객체 (쉼표 뒤)
+        o = j.find('{', oend + 1);
+        size_t close = j.find(']', oend + 1);
+        if (close != std::string::npos && close < o) {
+            // 배열 끝일 수 있음: 다음 '{' 앞에 ']' 만 있고 다른 객체가 이어지지 않으면 종료
+            size_t comma = j.find(',', oend + 1);
+            if (comma == std::string::npos || comma > close) break;
+        }
+    }
+    if (best.empty()) { err = T("아직 배포된 버전이 없습니다"); return false; }
+    out = best;
+    return true;
+}
+
 // 최신 릴리스의 자산 목록 (version: 태그의 v 를 뺀 값)
 bool FetchAssets(std::vector<Asset> &out, std::string &version, std::string &err) {
     std::string j;
-    if (!HttpGet(kLatestApi, j, err)) return false;
+    if (!HttpGetLauncherRelease(j, err)) return false;
     size_t p = FindKey(j, "tag_name", 0, j.size());
     if (p != std::string::npos) version = ReadJsonString(j, p);
     if (!version.empty() && (version[0] == 'v' || version[0] == 'V')) version.erase(0, 1);
@@ -422,7 +460,7 @@ bool FetchLatestRelease(UpdateInfo &info, std::string &err) {
     NetGuard net;
     if (!net.ok) { err = T("네트워크를 사용할 수 없습니다"); return false; }
     std::string j;
-    if (!HttpGet(kLatestApi, j, err)) return false;
+    if (!HttpGetLauncherRelease(j, err)) return false;
     size_t p = FindKey(j, "tag_name", 0, j.size());
     if (p == std::string::npos) { err = T("릴리스 정보를 읽을 수 없습니다"); return false; }
     info.version = ReadJsonString(j, p);

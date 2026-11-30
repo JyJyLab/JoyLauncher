@@ -9,7 +9,8 @@
 ![카테고리 화면](docs/images/01_categories.png)
 
 ## 특징
-- 안드로이드용 페가수스 목록의 실행 설정(RetroArch 코어·PPSSPP 앱)을 스위치용으로 자동 변환 (`/JoyLauncher/cores.txt` 로 대체 규칙 지정)
+- 롬 폴더 이름·확장자로 기종을 판단해 스위치 에뮬(RetroArch 코어·PPSSPP·DraStic·NetherSX2·Dekopon 등)로 실행. 기종별 에뮬 지정·폴더별 기종·에뮬 예외 지정 (목록 파일의 안드로이드용 에뮬 지정은 쓰지 않음)
+- 보조 프로그램 **JoyRomName**(PC): 스위치가 못 읽는 한글 롬 이름을 로마자로 정리 (릴리스 `romname-v…`)
 - 목록 파일이 없어도 기종별 폴더의 롬을 자동 인식, ES-DE 설정 팩(`ES-DE/gamelists`·`downloaded_media`) 지원 — 폴더마다 섞어 써도 됨
 - 박스·화면 사진, 화면 사진이 없으면 미리보기 영상에서 장면 추출
 - 카테고리별 배경 테마, 테마 팩 5종 포함(**기본테마 · 레트로테마 · 벽골김씨테마 · 레트로게임갤러리테마 · 아카이브플레이테마**), 실행 기록, 게임 목록 캐시(빠른 시작)
@@ -26,6 +27,15 @@
 - 배경 음악: 공통 BGM(`/JoyLauncher/bgm`) 또는 **테마 BGM**(테마 폴더의 `bgm`) 중 선택 (v1.2.0~)
 - 스위치에 RetroArch 코어(PSP 는 PPSSPP)가 있는 기종의 게임만 표시 (성능이 부족한 기종은 기본 숨김)
 - **깃헙 릴리스 자동 업데이트** (Y 옵션 → 업데이트) — 런처 본체만 바뀝니다. 테마 팩은 테마 설정 창의 "기본 테마 5종 내려받기" 또는 릴리스 zip 으로
+
+## 릴리스 (같은 저장소, 태그로 구분)
+
+| 프로그램 | 태그 | 받을 파일 |
+|---|---|---|
+| 조이런처 스위치 | `v…` | `JoyLauncher_<버전>.zip` (런처 + 기본 테마) |
+| 조이런처 안드로이드 | `android-v…` | `JoyLauncher.apk` |
+| 테마 빌더 (PC) | `builder-v…` | `JoyThemeBuilder_win64_<버전>.zip` · `_linux_x86_64_<버전>.tar.gz` |
+| JoyRomName (PC, 한글 롬 이름 정리) | `romname-v…` | `JoyRomName_<버전>_windows.zip` · `_linux.zip` |
 
 ## 설치
 1. [Releases](https://github.com/JyJyLab/JoyLauncher/releases) 에서 최신 `JoyLauncher_<버전>.zip` 을 받아 `switch/` 와 `JoyLauncher/` 를 SD 카드 루트에 복사

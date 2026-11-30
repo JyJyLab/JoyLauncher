@@ -14,6 +14,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fstream>
+#include <functional>
 #include <set>
 #include <unordered_map>
 #include <sstream>
@@ -463,6 +464,207 @@ const std::vector<System> &Systems() {
     return s;
 }
 
+int SystemByFolder(const std::string &dirName);
+int SystemByExt(const std::string &ext);
+// ---------------------------------------------------------------- 개별 에뮬 인식·기종별 실행기 지정 (#55)
+// 알려진 개별 에뮬 이름표. /switch 아래 2단계에서 파일 이름(대소문자 무시)으로 찾는다 (nro 안의 제목은 읽지 않음).
+// dir: 들어 있어야 하는 폴더 이름 ("" = 아무 곳). 앞의 줄이 먼저 (PPSSPP 기본판·nx 판은 이름이 같아 폴더로 가림)
+struct KnownEmu { const char *id, *label, *sys, *file, *dir; };
+static const KnownEmu kKnownEmus[] = {
+    {"ppsspp-nx", "PPSSPP-nx", "psp", "ppsspp.nro", "ppsspp-nx"},
+    {"ppsspp", "PPSSPP", "psp", "ppsspp.nro", ""},
+    {"ppsspp", "PPSSPP", "psp", "ppsspp_gl.nro", ""},
+    {"drastic", "DraStic", "nds", "drasticds.nro", ""},
+    {"drastic", "DraStic", "nds", "drastic.nro", ""},
+    {"nethersx2", "NetherSX2", "ps2", "nethersx2.nro", ""},
+    {"dekopon", "Dekopon", "3ds", "dekopon.nro", ""},
+    {"raikopon", "Raikopon", "3ds", "raikopon.nro", ""},
+    {"mgba", "mGBA", "gba", "mgba.nro", ""},
+    {"gpsp", "gpSP", "gba", "gpsp.nro", ""},
+};
+static std::vector<FoundEmu> gFoundEmus;
+static bool gEmusScanned = false;
+static std::map<std::string, std::string> gEmuOverride;  // 기종 id -> "core:<이름>" / "nro:<경로>"
+static std::map<std::string, std::string> gFolderSys;    // 롬 폴더 경로 -> 기종 id / "skip" (수동 기종 지정)
+static std::map<std::string, std::string> gFolderEmu;    // 롬 폴더 경로 -> 실행기 (예외, 가장 우선)
+static std::string gLastStage;                           // 마지막 BuildLaunch 의 실행기 결정 단계
+// 경로에서 가장 가까운(자신 -> 상위) 폴더 지정. 없으면 nullptr
+static const std::string *NearestFolder(const std::map<std::string, std::string> &m, std::string dir) {
+    if (m.empty()) return nullptr;
+    while (!dir.empty()) {
+        auto it = m.find(dir);
+        if (it != m.end()) return &it->second;
+        size_t sl = dir.find_last_of('/');
+        if (sl == std::string::npos || sl == 0) break;
+        dir = dir.substr(0, sl);
+    }
+    return nullptr;
+}
+static std::string gEmuCachePath;
+
+static std::string SdReal(const std::string &p) {
+#ifdef __SWITCH__
+    return p;
+#else
+    const char *root = getenv("JOY_SDROOT");
+    return root ? std::string(root) + p : p;
+#endif
+}
+
+static void SaveEmuCache() {
+    if (gEmuCachePath.empty()) return;
+    std::ofstream o(gEmuCachePath);
+    for (const auto &e : gFoundEmus) o << e.id << "|" << e.label << "|" << e.sys << "|" << e.path << "\n";
+}
+
+void ScanEmusImpl(bool force) {
+    if (!force && gEmusScanned) return;
+    gFoundEmus.clear();
+    std::set<std::string> seen;
+    auto check = [&](const std::string &dir, const std::string &name) {
+        std::string ln = Lower(name), parent = Lower(Base(dir));
+        for (const auto &k : kKnownEmus) {
+            if (ln != k.file || (k.dir[0] && parent != k.dir)) continue;
+            std::string path = dir + "/" + name;
+            if (seen.insert(path).second) gFoundEmus.push_back({k.id, k.label, k.sys, path});
+            return;
+        }
+    };
+    auto files = [&](const std::string &dir) {
+        std::vector<std::string> out;
+        DIR *d = opendir(SdReal(dir).c_str());
+        if (!d) return out;
+        while (dirent *e = readdir(d)) out.push_back(e->d_name);
+        closedir(d);
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    for (const auto &n : files("/switch")) {
+        if (n[0] == '.') continue;
+        std::string p = "/switch/" + n;
+        struct stat st;
+        if (stat(SdReal(p).c_str(), &st) != 0) continue;
+        if (!S_ISDIR(st.st_mode)) { check("/switch", n); continue; }
+        for (const auto &m : files(p))
+            if (m[0] != '.') check(p, m);
+    }
+    gEmusScanned = true;
+    SaveEmuCache();
+}
+
+void LoadEmusImpl(const std::string &cachePath) {
+    gEmuCachePath = cachePath;
+    gFoundEmus.clear();
+    std::ifstream in(cachePath);
+    std::string line;
+    bool missing = !in;
+    while (std::getline(in, line)) {
+        std::vector<std::string> f;
+        size_t a = 0, b;
+        while ((b = line.find('|', a)) != std::string::npos) { f.push_back(line.substr(a, b - a)); a = b + 1; }
+        f.push_back(Trim(line.substr(a)));
+        if (f.size() != 4) continue;
+        struct stat st;
+        if (stat(SdReal(f[3]).c_str(), &st) != 0) { missing = true; break; }  // 옮겼거나 지움 -> 다시 탐색
+        gFoundEmus.push_back({f[0], f[1], f[2], f[3]});
+    }
+    gEmusScanned = !missing;
+    if (missing) ScanEmusImpl(true);
+}
+
+static std::string KnownIdOf(const std::string &path) {
+    size_t sl = path.find_last_of('/');
+    std::string name = Lower(path.substr(sl + 1)), parent = sl == std::string::npos ? "" : Lower(Base(path.substr(0, sl)));
+    for (const auto &k : kKnownEmus)
+        if (name == k.file && (!k.dir[0] || parent == k.dir)) return k.id;
+    return "";
+}
+// 고정 경로에 없는 개별 에뮬: 같은 에뮬을 다른 폴더에서 찾았으면 그 경로
+static std::string FoundPathFor(const std::string &nro) {
+    std::string id = KnownIdOf(nro);
+    if (id.empty()) return "";
+    for (const auto &f : gFoundEmus)
+        if (f.id == id) return f.path;
+    return "";
+}
+const std::vector<FoundEmu> &FoundEmusImpl() { return gFoundEmus; }
+
+std::string SystemId(int sysIdx);
+std::vector<EmuSystem> EmuSystemsImpl() {
+    std::vector<EmuSystem> out;
+    for (size_t i = 0; i < Systems().size(); i++) {
+        const System &s = Systems()[i];
+        EmuSystem e;
+        e.id = SystemId((int)i);
+        e.name = s.name;
+        for (const auto &t : s.targets)
+            if (t[0] != '/' && CoreExists("/retroarch/cores/" + t + "_libretro_libnx.nro") &&
+                std::find(e.cores.begin(), e.cores.end(), t) == e.cores.end())
+                e.cores.push_back(t);
+        for (const auto &t : s.targets) {  // 자동일 때 실제로 쓰는 것
+            if (t[0] == '/') {
+                std::string p = CoreExists(t) ? t : FoundPathFor(t);
+                if (p.empty()) continue;
+                for (const auto &f : gFoundEmus) if (f.path == p) e.autoLabel = f.label;
+                if (e.autoLabel.empty()) e.autoLabel = Base(p);
+            } else if (CoreExists("/retroarch/cores/" + t + "_libretro_libnx.nro")) {
+                e.autoLabel = "RetroArch · " + t;
+            } else continue;
+            break;
+        }
+        out.push_back(e);
+    }
+    return out;
+}
+
+std::string SystemId(int sysIdx) {
+    std::string f = Systems()[sysIdx].folders[0];
+    if (!f.empty() && f.back() == '*') f.pop_back();
+    return f;
+}
+
+std::string GetEmuOverrideImpl(const std::string &sysId) {
+    auto it = gEmuOverride.find(sysId);
+    return it == gEmuOverride.end() ? "" : it->second;
+}
+void SetEmuOverrideImpl(const std::string &sysId, const std::string &value) {
+    if (value.empty() || value == "auto") gEmuOverride.erase(sysId);
+    else gEmuOverride[sysId] = value;
+}
+const std::map<std::string, std::string> &EmuOverridesImpl() { return gEmuOverride; }
+
+// 지정값 -> 실행할 nro (없어졌으면 "")
+static std::string OverrideNro(const std::string &v) {
+    std::string nro = v.rfind("core:", 0) == 0 ? "/retroarch/cores/" + v.substr(5) + "_libretro_libnx.nro"
+                      : v.rfind("nro:", 0) == 0 ? v.substr(4) : "";
+    return !nro.empty() && CoreExists(nro) ? nro : "";
+}
+
+// 게임 파일 위치로 기종 id (폴더 -> 상위 폴더 -> 확장자)
+static std::string SystemIdOfFile(const std::string &file) {
+    size_t sl = file.find_last_of('/');
+    std::string d = sl == std::string::npos ? "" : file.substr(0, sl);
+    for (int up = 0; up < 2 && !d.empty(); up++) {
+        int s = SystemByFolder(Base(d));
+        if (s == -2) return "";
+        if (s >= 0) return SystemId(s);
+        size_t slash = d.find_last_of('/');
+        d = slash == std::string::npos ? "" : d.substr(0, slash);
+    }
+    int s = SystemByExt(Ext(file));
+    return s >= 0 ? SystemId(s) : "";
+}
+
+// 폴더 수동 기종 지정 -> 기종 번호. 지정 없음 -1, 숨김 -2
+int FolderSysIdx(const std::string &dir) {
+    const std::string *v = NearestFolder(gFolderSys, dir);
+    if (!v) return -1;
+    if (*v == "skip") return -2;
+    for (size_t i = 0; i < Systems().size(); i++)
+        if (SystemId((int)i) == *v) return (int)i;
+    return -1;
+}
+
 // 스위치 성능/에뮬레이터 부재로 제외하는 폴더
 bool ExcludedFolder(const std::string &key) {
     // PS2(NetherSX2)·3DS(Dekopon)는 1.4.0 부터 대상
@@ -580,21 +782,37 @@ std::string TargetFor(int sysIdx) {
     for (const auto &t : Systems()[sysIdx].targets) {
         std::string nro = t[0] == '/' ? t : "/retroarch/cores/" + t + "_libretro_libnx.nro";
         if (CoreExists(nro)) return Quote(nro);
+        if (t[0] == '/' && !FoundPathFor(t).empty()) return Quote(FoundPathFor(t));  // 다른 폴더에 둔 개별 에뮬
     }
     return "";
 }
 
-// 롬 파일이 들어 있는 폴더 경로로 실행 설정 추정 (폴더 -> 상위 폴더 -> 확장자)
-std::string AutoLaunch(const std::string &dir, const std::string &file) {
+// 스위치판 기종 판단 (#55): 폴더 -> 상위 폴더 -> 메타데이터 코어 이름(기종 판단에만) -> 확장자.
+// 메타데이터의 에뮬 지정(launch·altemulator·nro)은 안드로이드·PC 용이라 실행기 결정에는 쓰지 않는다. -2 = 제외 기종
+int FolderSysIdx(const std::string &dir);
+// 폴더 예외 에뮬이 있으면 그것 (기종의 코어·에뮬이 없어도 게임을 목록에 남김), 없으면 기종의 실행 대상
+std::string FolderTarget(const std::string &dir, int sys) {
+    if (const std::string *fe = NearestFolder(gFolderEmu, dir)) {
+        std::string nro = OverrideNro(*fe);
+        if (!nro.empty()) return Quote(nro);
+    }
+    return TargetFor(sys);
+}
+int SystemForGame(const std::string &dir, const std::string &file, const std::string &hint) {
+    int fo = FolderSysIdx(dir);  // 수동 기종 지정 (-2 = 숨김)
+    if (fo != -1) return fo;
     std::string d = dir;
     for (int up = 0; up < 2 && !d.empty(); up++) {
         int s = SystemByFolder(Base(d));
-        if (s == -2) return "";
-        if (s >= 0) return TargetFor(s);
+        if (s != -1) return s;
         size_t slash = d.find_last_of('/');
         d = slash == std::string::npos ? "" : d.substr(0, slash);
     }
-    return TargetFor(SystemByExt(Ext(file)));
+    if (!hint.empty()) {
+        int s = SystemByIdent(hint);
+        if (s != -1) return s;
+    }
+    return SystemByExt(Ext(file));
 }
 
 // 안드로이드용 launch(am start ...)를 스위치 실행 템플릿으로 바꾼다. 변환 불가면 빈 문자열.
@@ -662,23 +880,6 @@ std::string PickMameCore(const std::string &launch, const std::string &file) {
 //         값이 / 로 시작하면 nro 경로, none 이면 그 코어의 게임을 숨김
 typedef std::vector<std::pair<std::string, std::string>> CoreMap;  // 순서 유지
 
-const CoreMap &BuiltinCoreMap() {
-    static const CoreMap m = {
-        {"snes9x2005_plus", "snes9x2010,snes9x"},
-        {"snes9x2005", "snes9x2010,snes9x"},
-        {"mednafen_pce", "mednafen_pce,mednafen_pce_fast"},
-        {"mame2010", "mame2010,mame2003_plus"},
-        {"mamearcade", "mame2003_plus,mame2010"},
-        {"mame", "mame2003_plus,mame2010"},
-        {"org.ppsspp.ppsspp", "/switch/ppsspp/PPSSPP.nro,/switch/ppsspp-nx/PPSSPP.nro,ppsspp"},
-        {"melonds", "/switch/DrasticDS.nro,/switch/drastic/DrasticDS.nro,melonds,desmume"},
-        {"desmume", "/switch/DrasticDS.nro,/switch/drastic/DrasticDS.nro,desmume,melonds"},
-        {"com.dsemu.drastic", "/switch/DrasticDS.nro,/switch/drastic/DrasticDS.nro,melonds,desmume"},
-        {"me.magnum.melonds", "/switch/DrasticDS.nro,/switch/drastic/DrasticDS.nro,melonds,desmume"},
-    };
-    return m;
-}
-
 CoreMap gUserCores;
 
 // 코어 이름 정리: 경로·파일 이름 꼬리를 떼고 소문자로 ("/retroarch/cores/fbalpha2012_libretro_libnx.nro" -> "fbalpha2012").
@@ -693,15 +894,6 @@ std::string NormCoreKey(const std::string &s) {
         return t.substr(b, p - b);
     }
     return t;
-}
-
-// [user] 에 key 가 있으면 그 값, 없으면 nullptr
-const std::string *UserSetting(const std::string &key) {
-    std::string k = NormCoreKey(key);
-    if (k.empty()) return nullptr;
-    for (const auto &kv : gUserCores)
-        if (NormCoreKey(kv.first) == k) return &kv.second;
-    return nullptr;
 }
 
 std::vector<std::string> SplitList(const std::string &v) {
@@ -729,14 +921,6 @@ std::string ResolveCores(const std::string &list) {
     return "";
 }
 
-// key 에 대한 설정값 (user 우선). 없으면 ""
-std::string CoreSetting(const std::string &key, bool &fromUser) {
-    if (const std::string *v = UserSetting(key)) { fromUser = true; return *v; }
-    for (const auto &kv : BuiltinCoreMap())
-        if (kv.first == key) { fromUser = false; return kv.second; }
-    return "";
-}
-
 std::vector<std::string> Tokenize(const std::string &s);
 
 // 실행 설정에 적힌 코어 이름 (xxx_libretro_android.so -> xxx), 없으면 앱 패키지/nro 경로, 그것도 없으면 ""
@@ -752,47 +936,6 @@ std::string LaunchCoreName(const std::string &launch) {
         if (t.find('.') != std::string::npos && s != std::string::npos && t[0] != '/') return t.substr(0, s);
     }
     return "";
-}
-
-// 실행 설정 변환. fromUser: [user] 설정을 썼는지. 반환 "" = 변환 불가, "-" = 숨김
-std::string TranslateLaunch(const std::string &launch, bool &fromUser) {
-    fromUser = false;
-    if (launch.find(".nro") != std::string::npos) return launch;  // 이미 스위치용
-    size_t p = launch.find("_libretro_android");
-    if (p != std::string::npos) {
-        size_t b = launch.rfind('/', p);
-        std::string name = launch.substr(b + 1, p - b - 1);
-        std::string set = CoreSetting(name, fromUser);
-        return ResolveCores(set.empty() ? name : set);
-    }
-    // 단독 에뮬레이터 앱 (패키지명). user 설정 먼저, 그다음 기본값
-    for (int pass = 0; pass < 2; pass++) {
-        const CoreMap &m = pass == 0 ? gUserCores : BuiltinCoreMap();
-        for (const auto &kv : m)
-            if (kv.first.find('.') != std::string::npos && launch.find(kv.first) != std::string::npos) {
-                fromUser = pass == 0;
-                return ResolveCores(kv.second);
-            }
-    }
-    return "";
-}
-
-// 실행 대상(스위치 nro)의 코어 이름으로 [user] 적용. 메타데이터가 이미 스위치 nro 이거나 폴더로 추정한 게임용.
-// 반환 true = 바꿈(hide 면 none). 적힌 코어가 스위치에 하나도 없으면 miss 에 그 값
-bool ApplyUserToTarget(Game &g, bool &hide, std::string &miss) {
-    hide = false;
-    if (gUserCores.empty() || g.launch.empty()) return false;
-    std::string nro;
-    for (const auto &t : Tokenize(g.launch))
-        if (t.find(".nro") != std::string::npos) { nro = t; break; }
-    const std::string *v = UserSetting(nro);
-    if (!v) return false;
-    std::string r = ResolveCores(*v);
-    if (r == "-") { hide = true; return true; }
-    if (r.empty()) { miss = *v; return false; }
-    g.launch = r;
-    g.how = "cores.txt [user]";
-    return true;
 }
 
 // 바이오스 등 게임이 아닌 아케이드 롬
@@ -831,59 +974,18 @@ struct Library {
 // 메타데이터의 실행 설정(launch)으로 스위치에서 실행할 대상을 정한다 (cur.launch·metaCore·how).
 // 실행할 수 없으면(숨김) false. ident: launch 가 없을 때 기종 판단에 쓸 에뮬레이터 이름 (ES-DE 표시 이름 등)
 bool ResolveLaunch(const std::string &dir, const std::string &launch, Game &cur, const std::string &ident = "") {
-    bool userCore = false;
-    cur.launch = launch.empty() ? "" : TranslateLaunch(launch, userCore);
-    if (cur.launch == "-") return false;  // cores.txt 에서 none
+    // 스위치판: 메타데이터의 에뮬 지정은 무시하고 기종만 판단 -> 기종별 실행기(지정 또는 자동)
     cur.metaCore = launch.empty() ? ident : LaunchCoreName(launch);
-    // [user] 에 적었지만 그 코어가 스위치에 없음 → 아래 기본 판단으로 넘어가고 실행 기록에 남김
-    std::string miss;
-    if (cur.launch.empty() && userCore) {
-        bool dummy = false;
-        miss = CoreSetting(cur.metaCore, dummy);
-        userCore = false;
-    }
-    if (cur.launch.empty()) cur.how = "폴더 이름/확장자로 추정";
-    else if (launch.find(".nro") != std::string::npos) cur.how = "메타데이터의 nro 그대로";
-    else if (userCore) cur.how = "cores.txt [user]";
-    else {
-        bool dummy = false;
-        cur.how = CoreSetting(cur.metaCore, dummy).empty() && launch.find("_libretro_android") != std::string::npos
-                      ? "같은 이름 코어"
-                      : "cores.txt [auto]";
-    }
-    if (cur.launch.empty()) {
-        // 변환 불가: 원래 코어/에뮬레이터 이름으로 기종을 먼저 판단, 모르면 폴더/확장자로 추정
-        int s = SystemByIdent(cur.metaCore);
-        if (s == -2) return false;  // 제외 기종 에뮬레이터 (PS2·3DS·GC/Wii·스위치·비타 등)
-        if (s >= 0) {
-            cur.launch = TargetFor(s);
-            cur.how = std::string("코어 이름으로 기종 판단 (") + Systems()[s].name + ")";
-        } else {
-            cur.launch = AutoLaunch(dir, cur.file);
-        }
-    }
+    int s = SystemForGame(dir, cur.file, cur.metaCore);
+    if (s < 0) return false;  // 제외 기종(-2) 또는 기종 모름
+    cur.sys = SystemId(s);
+    cur.launch = FolderTarget(dir, s);
+    cur.how = std::string("기종 판단 (") + Systems()[s].name + ")";
     if (cur.launch.empty()) return false;
-    // 정해진 스위치 코어 이름으로 [user] 한 번 더 (스위치판 팩의 nro·폴더 추정 게임)
-    if (!userCore) {
-        bool hide = false;
-        std::string m;
-        if (ApplyUserToTarget(cur, hide, m)) {
-            if (hide) return false;
-            userCore = true;
-        } else if (miss.empty()) {
-            miss = m;
-        }
-    }
-    if (!miss.empty()) cur.how += " · cores.txt [user] 무시: 코어 없음 (" + miss + ")";
-    // MAME 계열: 최신 MAME 용 목록이면 latest 표시를 남겨 롬셋으로 코어 선택
-    // (cores.txt [user] 로 직접 정한 코어는 그대로)
-    if (!userCore) {
-        std::string before = cur.launch;
-        cur.launch = PickMameCore(launch.find("mamearcade_libretro") != std::string::npos ? launch : cur.launch, cur.file);
-        if (cur.launch != before) cur.how += " + MAME 롬셋 목록으로 선택";
-    }
-    if (cur.launch.empty()) return false;
-    return true;
+    std::string before = cur.launch;
+    cur.launch = PickMameCore(cur.launch, cur.file);
+    if (cur.launch != before) cur.how += " + MAME 롬셋 목록으로 선택";
+    return !cur.launch.empty();
 }
 
 // ---------------------------------------------------------------- 1) 페가수스
@@ -933,8 +1035,8 @@ struct AutoOpt {
 void ScanAuto(const std::string &dir, Library &lib, const AutoOpt &opt = AutoOpt());
 
 void ParsePegasus(const std::string &dir, Library &lib) {
-    // 제외 기종 폴더(ps2, 3ds, win 등)는 목록이 있어도 읽지 않음
-    if (ExcludedFolder(FolderKey(Base(dir)))) {
+    // 제외 기종 폴더(ps2, 3ds, win 등)는 목록이 있어도 읽지 않음 (수동 기종 지정이 있으면 그것을 따름)
+    if (FolderSysIdx(dir) == -2 || (FolderSysIdx(dir) == -1 && ExcludedFolder(FolderKey(Base(dir))))) {
         lib.log += "[skip] " + dir + "\n";
         return;
     }
@@ -1103,7 +1205,7 @@ std::string XmlTag(const std::string &block, const char *tag) {
 // xmlPath: 롬 폴더 밖의 목록 (ES-DE/gamelists/<폴더>/gamelist.xml). 비어 있으면 <dir>/gamelist.xml
 void ParseGamelist(const std::string &dir, Library &lib, const std::string &xmlPath = "") {
     bool esde = !xmlPath.empty();
-    if (ExcludedFolder(FolderKey(Base(dir)))) {
+    if (FolderSysIdx(dir) == -2 || (FolderSysIdx(dir) == -1 && ExcludedFolder(FolderKey(Base(dir))))) {
         lib.log += "[skip] " + dir + "\n";
         return;
     }
@@ -1119,7 +1221,7 @@ void ParseGamelist(const std::string &dir, Library &lib, const std::string &xmlP
         sysEmu = XmlTag(xml.substr(ae, aeEnd == std::string::npos ? std::string::npos : aeEnd - ae), "label");
     }
     // ES-DE 는 폴더 이름이 곧 기종 이름(gba, megadrive) → 카테고리는 런처의 기종 이름으로
-    int sys = SystemByFolder(Base(dir));
+    int sys = FolderSysIdx(dir) >= 0 ? FolderSysIdx(dir) : SystemByFolder(Base(dir));
     std::string col = esde && sys >= 0 ? Systems()[sys].name : Base(dir);
     int added = 0, missing = 0, unsupported = 0;
     size_t pos = 0;
@@ -1170,9 +1272,19 @@ void ParseGamelist(const std::string &dir, Library &lib, const std::string &xmlP
 }
 
 // ---------------------------------------------------------------- 3) 목록 없는 롬 폴더
+bool NeverRomExt(const std::string &e) {
+    static const std::set<std::string> never = {"txt", "xml", "json", "png", "jpg", "jpeg", "gif", "bmp", "mp4", "mkv",
+                                                "avi", "pdf", "nfo", "dat", "ini", "cfg", "srm", "sav", "state", "db",
+                                                "lpl", "log", "htm", "html", "ips", "bps", "ups", "xdelta", "sha1",
+                                                "md5", "sfv", "url", "lnk", "pegasus", "webp", "mp3", "ogg", "wav"};
+    return never.count(Lower(e)) > 0;
+}
+// 수동 기종 지정 폴더용: 문서·그림·세이브가 아니면 롬 (기종 표에 없는 확장자도)
+bool AnyRomExt(const std::string &file) { return !Ext(file).empty() && !NeverRomExt(Ext(file)); }
 bool IsRomFile(const std::string &file, int sysIdx) {
     std::string e = Ext(file);
     if (e.empty()) return false;
+    if (NeverRomExt(e)) return false;
     static const std::set<std::string> never = {"txt", "xml", "json", "png", "jpg", "jpeg", "gif", "bmp", "mp4", "mkv",
                                                 "avi", "pdf", "nfo", "dat", "ini", "cfg", "srm", "sav", "state", "db",
                                                 "lpl", "log", "htm", "html", "ips", "bps", "ups", "xdelta", "sha1",
@@ -1189,9 +1301,10 @@ bool IsRomFile(const std::string &file, int sysIdx) {
 }
 
 void ScanAuto(const std::string &dir, Library &lib, const AutoOpt &opt) {
-    int sys = SystemByFolder(Base(dir));
+    int fo = FolderSysIdx(dir);
+    int sys = fo != -1 ? fo : SystemByFolder(Base(dir));
     if (sys == -2) return;
-    if (!opt.col.empty() && ExcludedFolder(FolderKey(Base(dir)))) return;
+    if (fo == -1 && !opt.col.empty() && ExcludedFolder(FolderKey(Base(dir)))) return;
     std::vector<std::string> files = ListDir(dir, false);
     // m3u 가 가리키는 디스크 파일, cue 와 짝인 bin 은 숨김
     std::set<std::string> hide;
@@ -1217,26 +1330,22 @@ void ScanAuto(const std::string &dir, Library &lib, const AutoOpt &opt) {
         if (opt.exts) {
             // Pegasus extensions: 가 정한 확장자 (기종 표의 확장자와 상관없이)
             if (!opt.exts->count(Lower(Ext(f))) || (opt.noExts && opt.noExts->count(Lower(Ext(f))))) continue;
-        } else if (!IsRomFile(f, sys)) continue;
+        } else if (fo >= 0 ? !IsRomFile(f, sys) && !AnyRomExt(f) : !IsRomFile(f, sys)) continue;  // 수동 기종 폴더: 문서·그림 말고는 롬
         if (lib.seen.count(PathKey(dir + "/" + f))) continue;  // 목록에 이미 있음·ignore-files·hidden
         if (Ext(f) == "zip" && IsBiosName(Stem(f))) continue;
         Game g;
         g.file = dir + "/" + f;
         g.title = Stem(f);
-        g.launch = sys >= 0 ? TargetFor(sys) : AutoLaunch(dir, g.file);
+        if (sys < 0) sys = SystemForGame(dir, g.file, "");
+        if (sys >= 0) g.sys = SystemId(sys);
+        g.launch = sys >= 0 ? FolderTarget(dir, sys) : "";
         g.how = opt.col.empty() ? "메타데이터 없음, 폴더 이름/확장자로 추정" : "목록에 없는 파일, 폴더 이름/확장자로 추정";
-        bool hide = false, user = false;
-        std::string miss;
+        bool user = false;
         if (opt.launch && !opt.launch->empty()) {
             // 메타데이터 컬렉션의 launch 로 (목록 항목과 같은 방식)
             if (!ResolveLaunch(dir, *opt.launch, g)) continue;
             g.how = "목록에 없는 파일, 컬렉션 launch, " + g.how;
             user = true;  // MAME 롬셋 고르기·cores.txt 는 ResolveLaunch 가 처리
-        } else if (!g.launch.empty()) {
-            user = ApplyUserToTarget(g, hide, miss);
-            if (hide) continue;
-            if (user) g.how = "메타데이터 없음, cores.txt [user]";
-            if (!miss.empty()) g.how += " · cores.txt [user] 무시: 코어 없음 (" + miss + ")";
         }
         if (!g.launch.empty() && !user) {
             std::string before = g.launch;
@@ -1308,6 +1417,66 @@ std::vector<std::string> Tokenize(const std::string &s) {
 }  // namespace
 
 void SetEmuPrefs(const std::string &psp, const std::string &n3ds) { SetEmuPrefsImpl(psp, n3ds); }
+void LoadEmus(const std::string &p) { LoadEmusImpl(p); }
+void SetFolderSys(const std::string &dir, const std::string &v) { if (v.empty() || v == "auto") gFolderSys.erase(dir); else gFolderSys[dir] = v; }
+void SetFolderEmu(const std::string &dir, const std::string &v) { if (v.empty() || v == "auto") gFolderEmu.erase(dir); else gFolderEmu[dir] = v; }
+const std::map<std::string, std::string> &FolderSysMap() { return gFolderSys; }
+const std::map<std::string, std::string> &FolderEmuMap() { return gFolderEmu; }
+std::string LastLaunchStage() { return gLastStage; }
+// 목록에 안 보이는 폴더 찾기: base 아래 depth 단계까지, 파일은 있는데 게임 목록에 하나도 없는 폴더와 그 이유
+std::vector<HiddenFolder> FindHiddenFolders(const std::string &base, int depth, const std::set<std::string> &gameDirs) {
+    std::vector<HiddenFolder> out;
+    std::function<void(const std::string &, int, bool)> walk = [&](const std::string &dir, int left, bool underList) {
+        if (IsMediaFolder(dir)) return;
+        bool hasList = Exists(dir + "/metadata.pegasus.txt") || Exists(dir + "/gamelist.xml");
+        std::vector<std::string> files;
+        for (const auto &f : ListDir(dir, false))
+            if (IsRomFile(f, -1) || !Ext(f).empty()) files.push_back(f);
+        std::vector<std::string> roms;
+        for (const auto &f : files)
+            if (Ext(f) != "txt" && Ext(f) != "xml" && Ext(f) != "png" && Ext(f) != "jpg") roms.push_back(f);
+        if (!roms.empty() && !gameDirs.count(dir)) {
+            HiddenFolder h;
+            h.path = dir;
+            h.files = (int)roms.size();
+            std::map<std::string, int> ec;
+            for (const auto &f : roms) ec[Lower(Ext(f))]++;
+            for (const auto &kv : ec) if (h.ext.empty() || kv.second > ec[h.ext]) h.ext = kv.first;
+            int fo = FolderSysIdx(dir);
+            int sys = SystemForGame(dir, dir + "/" + roms[0], "");
+            if (fo == -2) h.reason = "숨김 지정";
+            else if (underList && fo == -1 && !NearestFolder(gFolderEmu, dir)) h.reason = "목록 파일 하위";
+            else if (sys == -2) h.reason = "제외 기종";
+            else if (sys < 0) h.reason = "기종 모름";
+            else if (FolderTarget(dir, sys).empty()) h.reason = "실행기 없음";
+            else h.reason = "확장자 불일치";
+            out.push_back(h);
+        }
+        if (left <= 0) return;
+        for (const auto &s : ListDir(dir, true)) walk(dir + "/" + s, left - 1, underList || hasList);
+    };
+    for (const auto &s : ListDir(base, true)) walk(base + "/" + s, depth - 1, Exists(base + "/metadata.pegasus.txt"));
+    return out;
+}
+
+std::string AutoSystemOfFolder(const std::string &dir) {
+    // 수동 지정을 빼고 폴더 이름(자신 -> 상위)으로만 본 기종 id ("" = 모름, "skip" = 제외 기종)
+    std::string d = dir;
+    for (int up = 0; up < 2 && !d.empty(); up++) {
+        int s = SystemByFolder(Base(d));
+        if (s == -2) return "skip";
+        if (s >= 0) return SystemId(s);
+        size_t sl = d.find_last_of('/');
+        d = sl == std::string::npos ? "" : d.substr(0, sl);
+    }
+    return "";
+}
+void ScanEmus(bool force) { ScanEmusImpl(force); }
+const std::vector<FoundEmu> &FoundEmus() { return FoundEmusImpl(); }
+std::vector<EmuSystem> EmuSystems() { return EmuSystemsImpl(); }
+std::string GetEmuOverride(const std::string &id) { return GetEmuOverrideImpl(id); }
+void SetEmuOverride(const std::string &id, const std::string &v) { SetEmuOverrideImpl(id, v); }
+const std::map<std::string, std::string> &EmuOverrides() { return EmuOverridesImpl(); }
 
 // 롬 폴더 이름("PS2 한글"·"Nintendo 3DS" 등)으로 찾은 기종의 테마 그림 이름 (ES-DE 기종 이름). 모르면 ""
 // 안드로이드판의 EmuSystemForFolder 그림 찾기와 같은 역할 (빌더 테마가 두 판에서 같은 그림을 쓰게)
@@ -1325,52 +1494,35 @@ bool EmuInstalled(const std::string &which) { return EmuInstalledImpl(which); }
 
 void SetHiddenCores(const std::vector<std::string> &cores) { gHiddenCores = cores; }
 
+// cores.txt 는 1.5 부터 쓰지 않음 (#55): [user] 를 기종별 실행기 지정으로 옮기고 cores.txt.old 로 이름을 바꾼다
+static std::string gCoreMigrateNote;
 void LoadCoreConfig(const std::string &path) {
-    // [user] 구역은 그대로 보존하고, [auto] 구역은 현재 기본값으로 다시 쓴다
-    std::vector<std::string> userLines;
     gUserCores.clear();
-    {
-        std::ifstream in(path);
-        std::string line;
-        bool inUser = false, first = true;
-        while (std::getline(in, line)) {
-            if (first && line.size() >= 3 && (unsigned char)line[0] == 0xEF) line = line.substr(3);  // BOM
-            first = false;
-            while (!line.empty() && line.back() == '\r') line.pop_back();
-            std::string t = Trim(line);
-            if (!t.empty() && t[0] == '[') { inUser = Lower(t) == "[user]"; continue; }
-            if (!inUser) continue;
-            if (t.rfind("# 사용자 지정 (런처가 바꾸지 않음)", 0) == 0) continue;  // 구역 머리말은 매번 새로 씀
-            userLines.push_back(line);
-            if (t.empty() || t[0] == '#' || t[0] == ';') continue;
-            size_t eq = t.find('=');
-            if (eq == std::string::npos) continue;
-            std::string k = Trim(t.substr(0, eq)), v = Trim(t.substr(eq + 1));
-            if (!k.empty()) gUserCores.push_back({k, v});
-        }
+    gCoreMigrateNote.clear();
+    std::ifstream in(path);
+    if (!in) return;
+    std::string line, moved, skipped;
+    bool inUser = false;
+    while (std::getline(in, line)) {
+        std::string t = Trim(line);
+        if (t.size() >= 3 && (unsigned char)t[0] == 0xEF) t = Trim(t.substr(3));
+        if (!t.empty() && t[0] == '[') { inUser = Lower(t) == "[user]"; continue; }
+        if (!inUser || t.empty() || t[0] == '#' || t[0] == ';') continue;
+        size_t eq = t.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = Trim(t.substr(0, eq)), v = Trim(t.substr(eq + 1));
+        int sys = SystemByIdent(k);
+        std::string r = ResolveCores(v);  // "\"<nro>\" \"{file.path}\"", 없으면 "", none 이면 "-"
+        if (sys < 0 || r.size() < 3 || r[0] != '"') { skipped += (skipped.empty() ? "" : ", ") + k; continue; }
+        std::string nro = r.substr(1, r.find('"', 1) - 1), id = SystemId(sys);
+        if (GetEmuOverrideImpl(id).empty())
+            SetEmuOverrideImpl(id, nro.rfind("/retroarch/cores/", 0) == 0 ? "core:" + NormCoreKey(nro) : "nro:" + nro);
+        moved += std::string(moved.empty() ? "" : ", ") + Systems()[sys].name;
     }
-    while (!userLines.empty() && Trim(userLines.back()).empty()) userLines.pop_back();
-    if (userLines.empty())
-        userLines = {"# 예) 슈퍼패미컴을 최신 snes9x 로 실행:  snes9x2005_plus=snes9x",
-                     "# 예) 아케이드를 FB Alpha 2012 로 실행:  fbneo=fbalpha2012",
-                     "# 예) 특정 코어의 게임 숨기기:          mednafen_wswan=none"};
-    std::ofstream out(path);
-    if (!out) return;
-    out << "# Joy Launcher 코어 대체 설정\n"
-           "# 안드로이드 목록의 코어(또는 에뮬레이터 앱 패키지명)를 스위치에서 어떤 코어로 실행할지 정합니다.\n"
-           "# 형식: <안드로이드 코어 이름>=<스위치 코어 이름>[,<없을 때 다음 후보>...]\n"
-           "#       스위치 코어 이름은 /retroarch/cores/<이름>_libretro_libnx.nro 의 <이름>\n"
-           "#       / 로 시작하면 nro 경로,  none 이면 그 코어의 게임을 목록에서 숨김\n"
-           "# 적혀 있지 않은 코어는 같은 이름의 스위치 코어를 찾고, 없으면 폴더 이름·확장자로 기종을 추정합니다.\n"
-           "# [user] 는 목록에 스위치 코어(nro)가 적힌 팩·폴더로 인식한 게임에도 적용됩니다 (예: fbneo=fbalpha2012).\n"
-           "# 적은 코어가 스위치에 없으면 무시하고 기본 코어로 실행하며, 시작할 때 알려 줍니다.\n"
-           "\n"
-           "[auto]\n"
-           "# 런처 기본값입니다. 런처를 실행할 때마다 다시 써지므로 여기는 고치지 마세요.\n";
-    for (const auto &kv : BuiltinCoreMap()) out << kv.first << "=" << kv.second << "\n";
-    out << "\n[user]\n"
-           "# 사용자 지정 (런처가 바꾸지 않음). [auto] 보다 우선합니다.\n";
-    for (const auto &l : userLines) out << l << "\n";
+    in.close();
+    rename(path.c_str(), (path + ".old").c_str());
+    if (!moved.empty()) gCoreMigrateNote = "MOVED:" + moved;
+    if (!skipped.empty()) gCoreMigrateNote += std::string(gCoreMigrateNote.empty() ? "" : "\n") + "SKIP:" + skipped;
 }
 
 std::vector<Collection> LoadLibrary(const std::vector<std::string> &rootDirs, std::string &log) {
@@ -1384,6 +1536,17 @@ std::vector<Collection> LoadLibrary(const std::vector<std::string> &rootDirs, st
         // 루트 자체는 목록 파일이 있을 때만 (롬을 루트에 직접 두는 경우는 드묾)
         if (Exists(r + "/metadata.pegasus.txt")) ParsePegasus(r, lib);
         for (const auto &s : ListDir(r, true)) Scan(r + "/" + s, 1, lib);
+    }
+    // 수동 지정 폴더는 깊이·상위 목록 파일·롬 루트와 상관없이 읽는다 (목록에 안 보이던 폴더, #55)
+    std::set<std::string> forced;
+    for (const auto *m : {&gFolderSys, &gFolderEmu})
+        for (const auto &kv : *m)
+            if (kv.second != "skip") forced.insert(kv.first);
+    for (const auto &d : forced) {
+        if (!IsDir(d)) continue;
+        if (Exists(d + "/metadata.pegasus.txt")) ParsePegasus(d, lib);
+        else if (Exists(d + "/gamelist.xml")) ParseGamelist(d, lib);
+        ScanAuto(d, lib);  // 이미 등록된 파일은 건너뜀 (lib.seen)
     }
     gDirCacheOn = false;
     gDirCache.clear();
@@ -1433,7 +1596,17 @@ bool BuildLaunch(const Game &g, std::string &nroPath, std::string &argString) {
         std::string t = tok[i];
         size_t p;
         while ((p = t.find("{file.path}")) != std::string::npos) t.replace(p, 11, g.file);
-        if (i == 0) t = nroPath = PreferredNro(t);
+        if (i == 0) {
+            // 기종별 실행기 지정이 있으면 그것으로 (메타데이터 launch 에 nro 를 직접 적은 게임은 그대로)
+            // 실행기 결정: ① 폴더 예외 ② 기종 지정 ③ 자동
+            size_t sl = g.file.find_last_of('/');
+            const std::string *fe = NearestFolder(gFolderEmu, sl == std::string::npos ? "" : g.file.substr(0, sl));
+            std::string fov = fe ? OverrideNro(*fe) : "";
+            std::string ov = OverrideNro(GetEmuOverrideImpl(g.sys.empty() ? SystemIdOfFile(g.file) : g.sys));
+            gLastStage = !fov.empty() ? "폴더 예외" : !ov.empty() ? "기종 지정" : "자동";
+            t = nroPath = !fov.empty() ? fov : !ov.empty() ? ov : PreferredNro(t);
+            if (!CoreExists(t) && !FoundPathFor(t).empty()) t = nroPath = FoundPathFor(t);
+        }
         if (!argString.empty()) argString += " ";
         argString += "\"" + t + "\"";
     }
@@ -1445,7 +1618,7 @@ bool BuildLaunch(const Game &g, std::string &nroPath, std::string &argString) {
 // 다음이 바뀌면 자동으로 다시 읽는다: 런처 버전, 롬 폴더 구성(2단계), metadata.pegasus.txt·gamelist.xml 의
 // 수정 시각·크기, 롬 폴더 항목 수, 스위치 코어 목록, cores.txt [user], 숨길 코어 설정. (그림만 넣고 뺀 경우는 메뉴에서 새로 고침)
 namespace {
-const char *kCacheMagic = "JOYLIB 1";
+const char *kCacheMagic = "JOYLIB 2";  // 2: 기종 id 열 추가 (#55)
 
 void SigDir(const std::string &dir, int depth, std::string &sig) {
     if (IsMediaFolder(dir)) return;
@@ -1507,12 +1680,7 @@ std::vector<std::string> SplitTab(const std::string &line) {
 void SetEsdeHint(const std::string &path) { gEsdeHint = path; }
 
 // [user] 에 적었지만 스위치에 코어가 하나도 없는 항목 ("키=값, ..."), 없으면 ""
-std::string UserCoreProblems() {
-    std::string out;
-    for (const auto &kv : gUserCores)
-        if (ResolveCores(kv.second).empty()) out += (out.empty() ? "" : ", ") + kv.first + "=" + kv.second;
-    return out;
-}
+std::string UserCoreProblems() { return gCoreMigrateNote; }
 
 std::string LibrarySignature(const std::vector<std::string> &rootDirs) {
     std::string sig = std::string(kCacheMagic) + " " + __DATE__ + " " + __TIME__ + "\n";
@@ -1530,6 +1698,8 @@ std::string LibrarySignature(const std::vector<std::string> &rootDirs) {
     sig += CoreExists(kDekopon) || CoreExists(kDekopon2) ? "DEKOPON\n" : "";
     sig += CoreExists(kPpssppNx) ? "PPSSPPNX\n" : "";
     sig += CoreExists(kRaikopon) || CoreExists(kRaikopon2) ? "RAIKOPON\n" : "";
+    for (const auto &e : gFoundEmus) sig += "EMU " + e.path + "\n";
+    for (const auto &kv : gFolderSys) sig += "FSYS " + kv.first + "=" + kv.second + "\n";  // 폴더 기종 지정이 바뀌면 다시 읽음  // 다른 폴더의 개별 에뮬
     // ES-DE 폴더와 그 목록들
     FindEsde(rootDirs);
     if (!gEsdeDir.empty()) {
@@ -1567,7 +1737,7 @@ bool SaveLibraryCache(const std::string &path, const std::string &sig, const std
                 o << "G\t" << Esc(g.title) << "\t" << Esc(g.file) << "\t" << Esc(g.launch) << "\t" << Esc(g.developer)
                   << "\t" << Esc(g.genre) << "\t" << Esc(g.release) << "\t" << Esc(g.players) << "\t"
                   << Esc(g.description) << "\t" << Esc(g.boxart) << "\t" << Esc(g.screenshot) << "\t" << Esc(g.video)
-                  << "\t" << Esc(g.sortKey) << "\t" << Esc(g.metaCore) << "\t" << Esc(g.how) << "\n";
+                  << "\t" << Esc(g.sortKey) << "\t" << Esc(g.metaCore) << "\t" << Esc(g.how) << "\t" << Esc(g.sys) << "\n";
         }
         o << "END\n";
         if (!o) return false;
@@ -1598,6 +1768,7 @@ bool LoadLibraryCache(const std::string &path, const std::string &sig, std::vect
             g.title = v[1]; g.file = v[2]; g.launch = v[3]; g.developer = v[4]; g.genre = v[5]; g.release = v[6];
             g.players = v[7]; g.description = v[8]; g.boxart = v[9]; g.screenshot = v[10]; g.video = v[11];
             g.sortKey = v[12]; g.metaCore = v[13]; g.how = v[14];
+            if (v.size() >= 16) g.sys = v[15];
             out.back().games.push_back(g);
         } else {
             return false;

@@ -9,7 +9,8 @@ A homebrew game launcher for the Nintendo Switch. Copy an Android **Pegasus ROM 
 ![Categories](docs/images/en_01_categories.png)
 
 ## Features
-- Converts the Android launch settings of Pegasus lists (RetroArch cores, PPSSPP app) for the Switch (mapping rules in `/JoyLauncher/cores.txt`)
+- Judges the system from ROM folder names / extensions and launches Switch emulators (RetroArch cores, PPSSPP, DraStic, NetherSX2, Dekopon …). Per-system emulator assignment and per-folder system / emulator exceptions (Android emulator settings in list files are not used)
+- Helper **JoyRomName** (PC): renames Korean ROM file names the Switch cannot read (release `romname-v…`)
 - Finds ROMs in per-system folders even without a list file; reads ES-DE packs (`ES-DE/gamelists`, `downloaded_media`) — formats can be mixed per folder
 - Box art and screenshots; grabs a frame from the preview video when there is no screenshot
 - Per-category background themes with five theme packs included (**Basic Theme, Retro Theme, WallStreetKim's Theme, Retro Game Gallery Theme, Archive Play Theme**), launch log, cached game list (fast start)
@@ -25,6 +26,15 @@ A homebrew game launcher for the Nintendo Switch. Copy an Android **Pegasus ROM 
 - Background music: Common BGM (`/JoyLauncher/bgm`) or **Theme BGM** (the theme's `bgm` folder) (v1.2.0+)
 - Shows games only for systems that have a RetroArch core on the Switch (PSP: PPSSPP); systems too slow for the Switch are hidden by default
 - **Automatic updates from GitHub Releases** (Y Options → Update) — the launcher only; get the theme packs from "Download the 5 stock themes" in the theme picker or from the release zip
+
+## Releases (one repository, told apart by tag)
+
+| Program | Tag | Files |
+|---|---|---|
+| Joy Launcher for Switch | `v…` | `JoyLauncher_<version>.zip` (launcher + stock themes) |
+| Joy Launcher for Android | `android-v…` | `JoyLauncher.apk` |
+| Theme builder (PC) | `builder-v…` | `JoyThemeBuilder_win64_<version>.zip` · `_linux_x86_64_<version>.tar.gz` |
+| JoyRomName (PC, Korean ROM name fixer) | `romname-v…` | `JoyRomName_<version>_windows.zip` · `_linux.zip` |
 
 ## Installation
 1. Download the latest `JoyLauncher_<version>.zip` from [Releases](https://github.com/JyJyLab/JoyLauncher/releases) and copy `switch/` and `JoyLauncher/` to the root of the SD card

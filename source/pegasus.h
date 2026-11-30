@@ -1,6 +1,7 @@
 // 페가수스 metadata.pegasus.txt 파서 (Joy Launcher 용 최소 구현)
 #pragma once
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@ struct Game {
     std::string sortKey;
     std::string metaCore;    // 메타데이터에 적힌 원래 코어(앱) 이름 (실행 기록용)
     std::string how;         // 실행 코어를 정한 방법 (실행 기록용)
+    std::string sys;         // 기종 id (기종별 실행기 지정용, 모르면 빈 값)
 };
 
 struct Collection {
@@ -53,6 +55,26 @@ bool LoadLibraryCache(const std::string &path, const std::string &sig, std::vect
 // 에뮬레이터 고르기: psp = auto/ppsspp/ppsspp-nx, n3ds = auto/dekopon/raikopon
 void SetEmuPrefs(const std::string &psp, const std::string &n3ds);
 bool EmuInstalled(const std::string &which);
+// 개별 에뮬 인식·기종별 실행기 지정 (#55)
+struct FoundEmu { std::string id, label, sys, path; };  // sys = 기종 id
+struct EmuSystem { std::string id, name, autoLabel; std::vector<std::string> cores; };  // autoLabel = 자동일 때 쓰는 것  // cores = 설치된 RetroArch 코어
+void LoadEmus(const std::string &cachePath);  // 저장된 탐색 결과 (없거나 경로가 사라졌으면 다시 탐색)
+void ScanEmus(bool force);                    // /switch 2단계 다시 탐색 (새로 고침)
+const std::vector<FoundEmu> &FoundEmus();
+std::vector<EmuSystem> EmuSystems();
+std::string GetEmuOverride(const std::string &sysId);              // "" = 자동
+void SetEmuOverride(const std::string &sysId, const std::string &value);  // core:<이름> / nro:<경로> / auto
+const std::map<std::string, std::string> &EmuOverrides();
+// 롬 폴더 설정 (#55 3단): 폴더 -> 기종 (수동, "skip" = 숨김) / 폴더 -> 실행기 예외 (가장 우선)
+void SetFolderSys(const std::string &dir, const std::string &value);  // "" 또는 auto = 자동
+void SetFolderEmu(const std::string &dir, const std::string &value);  // core:/nro:, "" = 없음
+const std::map<std::string, std::string> &FolderSysMap();
+const std::map<std::string, std::string> &FolderEmuMap();
+std::string AutoSystemOfFolder(const std::string &dir);
+// 목록에 안 보이는 폴더 (#55): reason = 기종 모름 / 제외 기종 / 실행기 없음 / 확장자 불일치 / 목록 파일 하위 / 숨김 지정
+struct HiddenFolder { std::string path, reason, ext; int files = 0; };
+std::vector<HiddenFolder> FindHiddenFolders(const std::string &base, int depth, const std::set<std::string> &gameDirs);
+std::string LastLaunchStage();  // 마지막 BuildLaunch 의 실행기 결정 단계 (폴더 예외 / 기종 지정 / 자동)
 bool BuildLaunch(const Game &g, std::string &nroPath, std::string &argString);
 // 롬 폴더 이름으로 찾은 기종의 테마 그림 이름 (모르면 "")
 std::string ThemeSystemId(const std::string &folder);
