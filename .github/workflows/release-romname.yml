@@ -1,0 +1,47 @@
+name: release-romname
+
+# 보조 프로그램 JoyRomName (한글 롬 이름 정리, PC 용): romname-v1.2.3 태그를 올리면 리눅스·윈도우판 빌드 → 릴리스
+# 같은 저장소의 런처 릴리스(v*)가 "Latest" 로 남도록 make_latest 는 false (#56)
+on:
+  push:
+    tags: ['romname-v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      LC_ALL: C.UTF-8
+      LANG: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq g++ g++-mingw-w64-x86-64 zip
+      - name: Build
+        run: |
+          VER="${GITHUB_REF_NAME#romname-v}"
+          sed -i "s/static const char \*kVersion = \"[^\"]*\"/static const char *kVersion = \"$VER\"/" romname/joyromname.cpp
+          make -C romname
+          mkdir -p win linux
+          cp romname/JoyRomName.exe "docs/롬_이름_정리.md" win/
+          cp romname/joyromname "docs/롬_이름_정리.md" linux/
+          (cd win && zip -q -X -UN=UTF8 "../JoyRomName_${VER}_windows.zip" *)
+          (cd linux && zip -q -X -UN=UTF8 "../JoyRomName_${VER}_linux.zip" *)
+          sha256sum JoyRomName_*.zip > JoyRomName_${VER}.sha256
+          echo "VER=$VER" >> "$GITHUB_ENV"
+      - name: Release notes
+        run: |
+          if [ -f "docs/releases/romname-v${VER}.md" ]; then cp "docs/releases/romname-v${VER}.md" notes.md; else echo "JoyRomName v${VER}" > notes.md; fi
+          if [ -f docs/releases/_sponsor.md ]; then printf '\n' >> notes.md; cat docs/releases/_sponsor.md >> notes.md; fi
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: JoyRomName v${{ env.VER }} (한글 롬 이름 정리)
+          body_path: notes.md
+          make_latest: false
+          files: |
+            JoyRomName_${{ env.VER }}_windows.zip
+            JoyRomName_${{ env.VER }}_linux.zip
+            JoyRomName_${{ env.VER }}.sha256
