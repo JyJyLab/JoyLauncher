@@ -698,6 +698,8 @@ static const ThemePack kPacks[] = {
     {"ByeokgolKim", "벽골김씨테마", "WallStreetKim's Theme", "벽골김씨팩", "Byeokgol Kim Pack"},
     {"DcGall", "레트로게임갤러리테마", "Retro Game Gallery Theme", "디시 갤러리 (시험)", "DC Gallery (test)"},
     {"ArchivePlay", "아카이브플레이테마", "Archive Play Theme", "아카이브 플레이", "Archive / Play"},
+    {"SwitchInSwitch", "스위치속스위치테마", "Switch in Switch Theme", "", ""},
+    {"SwitchInSwitchDark", "스위치속스위치테마 - 다크", "Switch in Switch Theme - Dark", "", ""},
 };
 static const int kPackCount = (int)(sizeof(kPacks) / sizeof(kPacks[0]));
 
@@ -740,8 +742,8 @@ static std::string ThemeTitle(const std::string &folder) {
     const ThemePack *pack = nullptr;
     for (const auto &p : kPacks)
         if (folder == p.folder) pack = &p;
-    if (pack && name == pack->oldKo) name = pack->ko;
-    if (pack && nameEn == pack->oldEn) nameEn = pack->en;
+    if (pack && *pack->oldKo && name == pack->oldKo) name = pack->ko;
+    if (pack && *pack->oldEn && nameEn == pack->oldEn) nameEn = pack->en;
     if (en && !nameEn.empty()) return nameEn;
     if (!name.empty()) return name;
     if (pack) return en ? pack->en : pack->ko;
@@ -1118,6 +1120,8 @@ struct App {
     std::vector<std::string> themeTitles;  // themeList 와 같은 순서의 화면 이름
     int themeSel = 0;
     int themeDelAsk = -1;        // 테마 선택 창: 지울지 묻는 중인 줄 (-1 = 아님)
+    bool packPick = false;       // 기본 테마 받기 창 (0 = 전체, 1~ = 팩 하나씩)
+    int packSel = 0;
     bool ftpOpen = false;        // PC에서 테마 받기 (FTP) 화면
     std::vector<Collection> cols;
     Mode mode = Mode::Categories;
@@ -1389,11 +1393,15 @@ static int gAlpha = 255;
 static void AlphaMod(SDL_Texture *t, bool on) {
     if (gAlpha >= 255 || !t) return;
     static Uint8 saved = 255;
+    static SDL_BlendMode savedBlend = SDL_BLENDMODE_BLEND;
     if (on) {
         SDL_GetTextureAlphaMod(t, &saved);
         SDL_SetTextureAlphaMod(t, (Uint8)(saved * gAlpha / 255));
+        SDL_GetTextureBlendMode(t, &savedBlend);  // 알파 없는 그림(RGB)은 섞기가 꺼져 있어 흐림이 안 먹음
+        if (savedBlend == SDL_BLENDMODE_NONE) SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
     } else {
         SDL_SetTextureAlphaMod(t, saved);
+        if (savedBlend == SDL_BLENDMODE_NONE) SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
     }
 }
 
@@ -2750,7 +2758,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         if (align) half = ((R - L) / 2.0f + bigW) / spacing;
         float focus = edgeMode ? st.selPos : pos;  // 확대·흐림 기준
         bool edgeFadeOn = !(edgeMode && !align);  // 가장자리 흐림: center·edge(align) 캐러셀 (shrink 는 따로 흐림)
-        int fadeW = !edgeFadeOn ? 0 : EdgeFadePx(std::min(spacing, (R - L) / 5));
+        int fadeW = !edgeFadeOn || e.noEdgeFade ? 0 : EdgeFadePx(std::min(spacing, (R - L) / 5));
         std::vector<std::pair<float, int>> order;  // 멀리 있는 것부터 그림
         for (int idx = std::max(0, (int)floorf(pos - half - 1)); idx <= std::min(n - 1, (int)ceilf(pos + half + 1)); idx++) {
             float d = idx - pos;
@@ -2842,7 +2850,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             float rowf = idx / cols - vr;
             return SDL_Rect{e.x + (idx % cols) * (cw + e.gapX), e.y + (int)floorf(rowf * rowH + 0.5f), cw, ch};
         };
-        int fadeW = EdgeFadePx(std::min((int)rowH, e.h / 5));
+        int fadeW = e.noEdgeFade ? 0 : EdgeFadePx(std::min((int)rowH, e.h / 5));
         int T = e.y, B = e.y + e.h;
         auto draw = [&](int idx, bool s) {
             SDL_Rect b = baseOf(idx);
@@ -3119,11 +3127,7 @@ static void RenderThemePick(App &a) {
         if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
         bool dl = IsThemeDownload(a.themeList[idx]);
         std::string label = idx == 0 ? std::string(T("기본 (배경 없음)")) : idx < (int)a.themeTitles.size() ? a.themeTitles[idx] : a.themeList[idx];
-        if (dl) {
-            bool all = true;
-            for (const auto &p : kPacks) all = all && IsDirPath(gHome + "/themes/" + p.folder);
-            label = Fmt(all ? T("기본 테마 %d종 다시 받기 (최신으로)") : T("기본 테마 %d종 내려받기"), kPackCount);
-        }
+        if (dl) label = Fmt(T("기본 테마 받기 (%d종) ▶"), kPackCount);
         if (a.themeList[idx] == kThemeFtp) {
             label = T("PC에서 테마 받기 (FTP)");
             dl = true;
@@ -3144,6 +3148,34 @@ static void RenderThemePick(App &a) {
         DrawText(a, a.fInfo, Fmt(T("SD 의 /JoyLauncher/themes/%s 폴더가 삭제됩니다"), a.themeList[a.themeDelAsk].c_str()), W / 2, 344, kWhite, 760, 1);
         DrawText(a, a.fInfo, T("[A] 삭제   [B] 취소"), W / 2, 392, kAccent, 0, 1);
     }
+}
+
+// 기본 테마 받기 창: 맨 위 = 전체 받기, 아래 = 팩 하나씩 (설치됨 / 없음)
+static void RenderPackPick(App &a) {
+    int n = kPackCount + 1;
+    int rows = n;
+    int bw = 700, bh = 110 + rows * kRowH;
+    int bx = (W - bw) / 2, by = (H - bh) / 2;
+    MenuStyle m = Menu();
+    MenuPanel(a, m, bx, by, bw, bh);
+    DrawText(a, a.fBig, T("기본 테마 받기"), W / 2, by + 16, m.title, 0, 1);
+    int have = 0;
+    for (const auto &p : kPacks) have += IsDirPath(gHome + "/themes/" + p.folder) ? 1 : 0;
+    for (int i = 0; i < rows; i++) {
+        int y = by + 66 + i * kRowH;
+        bool sel = i == a.packSel;
+        if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
+        if (i == 0) {
+            DrawText(a, a.fList, Fmt(have == kPackCount ? T("전체 다시 받기 (%d종, 최신으로)") : T("전체 받기 (%d종)"), kPackCount), bx + 32, y + 4,
+                     sel ? m.selText : m.title, bw - 64, 0);
+            continue;
+        }
+        const ThemePack &p = kPacks[i - 1];
+        bool in = IsDirPath(gHome + "/themes/" + p.folder);
+        DrawText(a, a.fList, PackName(p), bx + 32, y + 4, sel ? m.selText : m.dim, bw - 260, 0, 0, 0, sel ? kScroll : 0);
+        DrawText(a, a.fList, in ? T("설치됨 · 다시 받기") : T("받기"), bx + bw - 32, y + 4, in ? m.on : m.title, 0, 2);
+    }
+    DrawText(a, a.fInfo, T("[A] 받기   [B] 뒤로   (최신 릴리스에서 받습니다)"), W / 2, by + bh - 34, m.dim, 0, 1);
 }
 
 // 홈브루 즐겨찾기 창: ★ = 넣음, ☆ = 안 넣음
@@ -3668,6 +3700,7 @@ static void Render(App &a) {
     if (a.optPick) RenderOptions(a);
     if (a.bgmPick) RenderPopup(a, T("BGM · 소리 설정"), gBgmMenu, a.bgmSel, 760);
     if (a.themePick) RenderThemePick(a);
+    if (a.packPick) RenderPackPick(a);
     if (a.hbPick) RenderHbPick(a);
     if (a.emuView) RenderEmuView(a);
     if (a.exitAsk) RenderExitAsk(a);
@@ -3987,6 +4020,7 @@ int main(int argc, char **argv) {
     int wantCol = -1, wantSel = -1, wantMode = -1, wantCat = -1, wantOpt = -1, wantOptCat = 0;
     std::string wantTheme, wantLang;
     bool wantPick = false;
+    bool wantPack = false;
     bool wantHbPick = false;  // 데스크톱 확인용: 홈브루 게임즈 창
     std::string wantEmu;
     bool wantFrames = false;
@@ -4066,6 +4100,7 @@ int main(int argc, char **argv) {
         else if (s == "--home" && i + 1 < argc) gHome = argv[++i];
         else if (s == "--theme" && i + 1 < argc) wantTheme = argv[++i];
         else if (s == "--themepick") wantPick = true;
+        else if (s == "--packpick") wantPick = wantPack = true;  // 시험: 기본 테마 받기 창
         else if (s == "--demo") gDemo = true;
         else if (s == "--ftp") wantFtp = true;  // 시험: FTP 받기 화면을 열고 시작
         else if (s == "--hbpick") wantHbPick = true;
@@ -4242,6 +4277,7 @@ int main(int argc, char **argv) {
         }
     };
     if (wantPick) openThemePick();
+    if (wantPack) a.packPick = true;
     if (wantFtp) openFtp();
     if (wantHbPick) {
         a.hbList = ScanHomebrew(gHome + "/cache", gSelfNro).games;
@@ -4411,9 +4447,9 @@ int main(int argc, char **argv) {
     };
     // 테마 선택 창의 "<팩> 내려받기": 최신 릴리스에서 받아 /JoyLauncher/themes/<팩 폴더> 에 풀기
     // 테마 선택 창의 "기본 테마 n종 내려받기": 최신 릴리스에서 팩마다 받아 /JoyLauncher/themes/<팩 폴더> 에 풀기
-    auto runThemeDownload = [&]() {
+    auto runThemeDownload = [&](std::vector<int> which) {
         Uint32 lastDraw = 0;
-        int cur = 0;
+        int cur = 0, step = 0, cnt = (int)which.size();
         auto progress = [&](long long got, long long total) {
             bool cancel = false;
             SDL_Event e;
@@ -4427,11 +4463,11 @@ int main(int argc, char **argv) {
                 Render(a);
                 MenuStyle m = Menu();
                 MenuPanel(a, m, 240, 280, 800, 150, 0);
-                DrawText(a, a.fList, Fmt(T("%s 내려받는 중 (%d/%d)  %.1f / %.1f MB"), PackName(kPacks[cur]), cur + 1, kPackCount,
+                DrawText(a, a.fList, Fmt(T("%s 내려받는 중 (%d/%d)  %.1f / %.1f MB"), PackName(kPacks[cur]), step + 1, cnt,
                                          got / 1048576.0, total / 1048576.0),
                          W / 2, 300, m.text, 760, 1);
                 double part = total > 0 ? (double)got / total : 0.0;
-                ProgressBar(a, m, 280, 350, 720, 14, (cur + part) / kPackCount);
+                ProgressBar(a, m, 280, 350, 720, 14, (step + part) / std::max(1, cnt));
                 DrawText(a, a.fInfo, T("[B] 취소"), W / 2, 380, m.dim, 760, 1);
                 SDL_RenderPresent(a.r);
             }
@@ -4440,7 +4476,8 @@ int main(int argc, char **argv) {
         showBusy(T("최신 릴리스 확인 중..."));
         int total = 0, got = 0;
         std::string failed;
-        for (cur = 0; cur < kPackCount; cur++) {
+        for (step = 0; step < cnt; step++) {
+            cur = which[step];
             int files = 0;
             std::string e;
             if (DownloadTheme(gHome + "/themes", kPacks[cur].folder, files, e, progress)) {
@@ -4455,19 +4492,24 @@ int main(int argc, char **argv) {
         a.backs.Clear();
         a.images.Clear();
         a.lastBack.clear();
-        for (const auto &p : kPacks)
-            if (gThemeName == p.folder) {
+        for (int w : which)
+            if (gThemeName == kPacks[w].folder) {
+                const ThemePack &p = kPacks[w];
                 LoadTheme(p.folder);
                 a.top = CenterTop(a.sel, true);
                 a.catTop = CenterTop(a.catSel, false);
                 Clamp(a);
             }
+        int keepSel = a.packSel;
         openThemePick();
+        a.packPick = true;  // 받기 창으로 돌아옴 (B 로 테마 선택 창)
+        a.packSel = keepSel;
         if (!failed.empty()) {
-            modal(Fmt(T("기본 테마 %d종 받음 (전체 %d종) · 실패: "), got, kPackCount) + failed, false);
+            modal(Fmt(T("기본 테마 %d종 받음 (전체 %d종) · 실패: "), got, cnt) + failed, false);
             return;
         }
-        a.message = Fmt(T("기본 테마 %d종을 받았습니다 (파일 %d개) · 테마를 골라 A 로 적용합니다"), kPackCount, total);
+        a.message = cnt == 1 ? Fmt(T("%s 테마를 받았습니다 (파일 %d개) · 테마를 골라 A 로 적용합니다"), PackName(kPacks[which[0]]), total)
+                             : Fmt(T("기본 테마 %d종을 받았습니다 (파일 %d개) · 테마를 골라 A 로 적용합니다"), cnt, total);
         a.messageColor = {40, 100, 60, 240};
         a.messageUntil = SDL_GetTicks() + 4000;
     };
@@ -4820,6 +4862,21 @@ int main(int argc, char **argv) {
             if (b == 0 || b == 1) a.themeDelAsk = -1;
             return;
         }
+        if (a.packPick) {  // 기본 테마 받기 창
+            int n = kPackCount + 1;
+            if (b == 13) a.packSel = (a.packSel + n - 1) % n;
+            else if (b == 15) a.packSel = (a.packSel + 1) % n;
+            else if (b == 0) {
+                std::vector<int> which;
+                if (a.packSel == 0)
+                    for (int i = 0; i < kPackCount; i++) which.push_back(i);
+                else
+                    which.push_back(a.packSel - 1);
+                runThemeDownload(which);
+            } else if (b == 1) a.packPick = false;
+            a.selChanged = SDL_GetTicks() - 1000;
+            return;
+        }
         if (a.themePick) {
             int n = (int)a.themeList.size();
             if (b == 0 && a.themeList[a.themeSel] == kThemeFtp) {
@@ -4832,7 +4889,10 @@ int main(int argc, char **argv) {
             }
             if (b == 13) a.themeSel = (a.themeSel + n - 1) % n;
             else if (b == 15) a.themeSel = (a.themeSel + 1) % n;
-            else if (b == 0 && IsThemeDownload(a.themeList[a.themeSel])) runThemeDownload(); else if (b == 0) {
+            else if (b == 0 && IsThemeDownload(a.themeList[a.themeSel])) {
+                a.packPick = true;
+                a.packSel = 0;
+            } else if (b == 0) {
                 LoadTheme(a.themeList[a.themeSel]);
                 SaveSettings();
                 a.backs.Clear();
@@ -4983,7 +5043,7 @@ int main(int argc, char **argv) {
             }
         }
         // 새 버전 알림 창: 다른 확인 창·옵션 창이 닫혀 있을 때 띄움
-        if (updateAlertPending && !a.messageModal && !a.optPick && !a.themePick && !a.ftpOpen && !a.exitAsk && !a.emuView) {
+        if (updateAlertPending && !a.messageModal && !a.optPick && !a.themePick && !a.packPick && !a.ftpOpen && !a.exitAsk && !a.emuView) {
             updateAlertPending = false;
             a.message = Fmt(T("새 버전 v%s 이 있습니다 (현재 v%s)  ·  Y 옵션에서 설치"), gUpdate.version.c_str(), CurrentVersion());
             a.messageColor = {40, 80, 130, 245};

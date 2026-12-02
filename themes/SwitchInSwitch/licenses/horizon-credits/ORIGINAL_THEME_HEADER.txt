@@ -1,0 +1,5 @@
+<!--
+theme name: 	Horizon
+designed by:   	Rob Zombie
+license:      	creative commons CC-BY-NC-SA
+-->

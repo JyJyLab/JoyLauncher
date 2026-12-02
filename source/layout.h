@@ -55,6 +55,7 @@ struct Elem {
     // 캐러셀 (v1.1): 가운데가 선택, 양옆으로 작아지고 흐려짐
     int direction = 0;     // 0 가로 / 1 세로
     int edgeFit = 0;       // edge: 0 align(칸 간격 그대로, 이동 방향 끝에 여백 두고 붙임) / 1 shrink(간격 줄여 보이는 칸 다 들어옴)
+    bool noEdgeFade = false;  // edge_fade = off: 런처 옵션과 관계없이 가장자리 흐림 안 함 (테마 제작자가 강제)
     int edgeMargin = 32;   // edge: 양 끝 칸(확대 포함)과 자리 끝 사이 여백 — 칸 사이 거리를 줄여 맞춤
     int scrollMode = -1;   // -1 안 정함(캐러셀 = center, 격자 = 쪽 넘김) / 0 center(선택 늘 가운데) / 1 edge(끝에 닿으면 밀림, v1.5.2)
     int visibleItems = 5;

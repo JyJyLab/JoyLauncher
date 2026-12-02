@@ -342,6 +342,7 @@ static std::string EffVal(const Elem &e, const std::string &k) {
     if (k == "direction") return e.direction ? "vertical" : "horizontal";
     if (k == "visible_items") return std::to_string(e.visibleItems);
     if (k == "edge_fit") return e.edgeFit ? "shrink" : "align";
+    if (k == "edge_fade") return e.noEdgeFade ? "off" : "auto";
     if (k == "edge_margin") return std::to_string(e.edgeMargin);
     if (k == "scroll_mode") return e.scrollMode == 1 ? "edge" : e.scrollMode == 0 ? "center" : "";
     if (k == "item_size") { snprintf(b, sizeof(b), "%d,%d", e.itemW, e.itemH); return b; }
@@ -597,7 +598,7 @@ static void DuplicateSel() {
 // name: 기본 요소 이름(숨겨져 있으면 다시 보이게) 또는 "+이름" (새 요소), kvs: "키=값;키=값"
 struct PresetSec { const char *name, *kvs; };
 struct Preset { int scr; const char *group, *label, *desc; std::vector<PresetSec> secs; };  // scr: 1 카테고리 / 2 게임 / 3 둘 다
-static const char *kListReset[] = {"style", "direction", "columns", "rows", "peek", "gap", "item_size", "spacing", "scroll_mode", "edge_fit", "edge_margin", "visible_items", "center_scale",
+static const char *kListReset[] = {"style", "direction", "columns", "rows", "peek", "gap", "item_size", "spacing", "scroll_mode", "edge_fit", "edge_fade", "edge_margin", "visible_items", "center_scale",
                                    "side_scale", "side_alpha", "image", "padding", "label", "label_height", "card", "card_color", "card_grow",
                                    "selector", "selector_grow", "selected_scale", "row_height", "count", "text_offset", "size"};
 static const std::vector<Preset> &Presets() {

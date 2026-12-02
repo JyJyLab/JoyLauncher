@@ -84,6 +84,7 @@ static const PropDef kProps[] = {
     {"direction", PK_CHOICE, TL, "캐러셀 방향", "horizontal|vertical", nullptr, "캐러셀·움직임"},
     {"scroll_mode", PK_CHOICE, TL, "캐러셀 스크롤", "center|edge", "center = 선택 늘 가운데, edge = 커서가 움직이다 끝에서만 밀림", "캐러셀·움직임"},
     {"edge_fit", PK_CHOICE, TL, "edge 맞춤", "align|shrink", "align = 칸 간격 그대로, 이동 방향 끝에 붙이고 반대쪽은 흐리게 / shrink = 간격 줄여 보이는 칸 다 넣음", "캐러셀·움직임"},
+    {"edge_fade", PK_CHOICE, TL, "가장자리 흐림", "auto|off", "auto = 런처 옵션 따름, off = 테마에서 흐림 끔", "캐러셀·움직임"},
     {"edge_margin", PK_INT, TL, "edge 끝 여백", nullptr, "scroll_mode = edge: 양 끝 칸(확대 포함)과 자리 끝 사이 (기본 32), 칸 사이를 줄여 맞춤", "캐러셀·움직임"},
     {"visible_items", PK_INT, TL, "보이는 칸 수", nullptr, "가운데 + 양옆 (홀수 권장)", "캐러셀·움직임"},
     {"item_size", PK_INT2, TL, "칸 크기 (폭, 높이)", nullptr, "0 = 자리에서 계산", "캐러셀·움직임"},
