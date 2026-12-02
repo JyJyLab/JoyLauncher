@@ -1,4 +1,5 @@
 ARCHIVE / PLAY — Joy Launcher 1.1.0 이상
+만든 사람: 레갤 월스트리트김
 
 1. 설치
 1) ArchivePlay 폴더를 SD 카드 /JoyLauncher/themes/ 에 복사.

@@ -1,5 +1,5 @@
 [theme]
-requires = 1.1.0
+requires = 1.6.0
 font = fonts/NotoSansKR-Regular.otf
 font_bold = fonts/NotoSansKR-Bold.otf
 background_color = #ffffff
@@ -68,6 +68,7 @@ size = 20
 
 [categories.list]
 style = grid
+scroll_mode = center
 rect = 32,212,1216,440
 columns = 5
 rows = 2

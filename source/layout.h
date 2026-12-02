@@ -54,6 +54,9 @@ struct Elem {
     int style = 0;         // 0 text / 1 grid / 2 carousel
     // 캐러셀 (v1.1): 가운데가 선택, 양옆으로 작아지고 흐려짐
     int direction = 0;     // 0 가로 / 1 세로
+    int edgeFit = 0;       // edge: 0 align(칸 간격 그대로, 이동 방향 끝에 여백 두고 붙임) / 1 shrink(간격 줄여 보이는 칸 다 들어옴)
+    int edgeMargin = 32;   // edge: 양 끝 칸(확대 포함)과 자리 끝 사이 여백 — 칸 사이 거리를 줄여 맞춤
+    int scrollMode = -1;   // -1 안 정함(캐러셀 = center, 격자 = 쪽 넘김) / 0 center(선택 늘 가운데) / 1 edge(끝에 닿으면 밀림, v1.5.2)
     int visibleItems = 5;
     float centerScale = 1.3f, sideScale = 0.8f;
     int sideAlpha = 160;
@@ -63,6 +66,7 @@ struct Elem {
     float rowH = 42;       // 줄 높이 (소수 가능: 줄무늬 그림에 맞출 때)
     int columns = 1, rows = 0;  // rows 0 = 높이에서 계산
     int gapX = 0, gapY = 0;
+    float peek = 0;        // grid: 맨 아랫줄을 이 비율만큼 더 보여 줌 (커서는 안 감, v1.5.2)
     LColor selColor;       // 선택된 항목 글자
     LColor selection;      // 선택 막대 (또는 selector 그림이 없을 때 칸 바탕)
     int textX = 12, textY = -1;  // 줄 안 글자 위치 (-1: 세로 가운데)

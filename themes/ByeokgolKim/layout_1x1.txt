@@ -19,7 +19,7 @@ color.menu_select_text = #ffffff
 anim_ms = 197
 bg_fade_ms = 444
 transition = fade
-requires = 1.1.0
+requires = 1.6.0
 
 # ---------------------------------------------------------------- 카테고리 화면: 기종 카드 격자 3x2
 [categories.background]
@@ -70,6 +70,7 @@ rect = 24,26,0,0
 
 [categories.list]
 style = grid
+scroll_mode = center
 rect = 40,112,640,536
 columns = 3
 rows = 2

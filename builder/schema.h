@@ -56,6 +56,7 @@ static const PropDef kProps[] = {
     // 목록
     {"style", PK_CHOICE, TL, "목록 모양", "text|grid|carousel", "text 줄 목록 / grid 격자 / carousel 캐러셀(가운데 크게)", "목록"},
     {"rows", PK_INT, TL | TP, "줄 수", nullptr, "0 = 높이에서 계산", "목록"},
+    {"peek", PK_FLOAT, TL, "반쯤 보이는 아랫줄", nullptr, "격자 0~0.95 (0.5 = 반 줄, 커서는 안 감)", "목록"},
     {"columns", PK_INT, TL | TP, "열 수 (격자)", nullptr, nullptr, "목록"},
     {"row_height", PK_FLOAT, TL, "줄 높이", nullptr, nullptr, "목록"},
     {"gap", PK_INT2, TL | TP, "칸 간격 가로·세로", nullptr, nullptr, "목록"},
@@ -81,6 +82,9 @@ static const PropDef kProps[] = {
     {"scrollbar_offset", PK_INT2, TL, "스크롤바 옮기기 (x, y)", nullptr, "기본 자리: 목록 오른쪽 6px (가로 캐러셀은 아래 가운데)", "목록"},
     // 캐러셀·움직임
     {"direction", PK_CHOICE, TL, "캐러셀 방향", "horizontal|vertical", nullptr, "캐러셀·움직임"},
+    {"scroll_mode", PK_CHOICE, TL, "캐러셀 스크롤", "center|edge", "center = 선택 늘 가운데, edge = 커서가 움직이다 끝에서만 밀림", "캐러셀·움직임"},
+    {"edge_fit", PK_CHOICE, TL, "edge 맞춤", "align|shrink", "align = 칸 간격 그대로, 이동 방향 끝에 붙이고 반대쪽은 흐리게 / shrink = 간격 줄여 보이는 칸 다 넣음", "캐러셀·움직임"},
+    {"edge_margin", PK_INT, TL, "edge 끝 여백", nullptr, "scroll_mode = edge: 양 끝 칸(확대 포함)과 자리 끝 사이 (기본 32), 칸 사이를 줄여 맞춤", "캐러셀·움직임"},
     {"visible_items", PK_INT, TL, "보이는 칸 수", nullptr, "가운데 + 양옆 (홀수 권장)", "캐러셀·움직임"},
     {"item_size", PK_INT2, TL, "칸 크기 (폭, 높이)", nullptr, "0 = 자리에서 계산", "캐러셀·움직임"},
     {"spacing", PK_INT, TL, "칸 사이 거리", nullptr, "칸 중심 사이 (0 = 칸 크기 + gap)", "캐러셀·움직임"},

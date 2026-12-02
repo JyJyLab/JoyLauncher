@@ -58,7 +58,7 @@ Adding your own theme: [docs/theme-guide-en.md](docs/theme-guide-en.md) · Chang
 
 | Contributor | Contribution |
 |---|---|
-| **월스트리트킴** (Wall Street Kim, Retro Game Gallery) | 30% |
+| **월스트리트킴** (Wall Street Kim, Retro Game Gallery) | 70% |
 
 ## Sponsor
 
