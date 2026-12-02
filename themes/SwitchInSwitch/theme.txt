@@ -1,0 +1,3 @@
+name=스위치속스위치테마
+name_en=Switch in Switch Theme
+dim=0

@@ -1,0 +1,23 @@
+Horizon — unofficial JoyLauncher adaptation
+Original authors: Rob Zombie; Valentin MEZIN, TigraTT-Driver, fagnerpc and credited contributors
+Original project: https://github.com/RobZombie9043/horizon-es-de
+Original artwork credits: credits/ORIGINAL_README.md (preserved in full)
+
+원본 테마 라이선스: CC BY-NC-SA (원본이 버전 번호를 지정하지 않음)
+수정·공유는 원본의 저작자 표시 / 비상업 / 동일조건변경허락 조건을 따릅니다.
+테마를 공유할 때 이 파일과 credits 폴더를 그대로 포함하세요.
+원작자가 이 이식판을 제작·보증한 것으로 표시하지 마세요.
+게임·캐릭터·상표 등 제3자 권리는 각 권리자에게 있으며 이 안내로 별도 권리를 부여하지 않습니다.
+
+변경 사항 (2026-11-15):
+- 원본 ES-DE XML 배치를 JoyLauncher 0.10 layout.txt로 옮김 (1280x720).
+- 원본 그림을 PNG/JPG로 변환하고 SD 메모리 사용량에 맞게 축소.
+- 회전식 메뉴를 JoyLauncher의 고정 격자 메뉴로 대체.
+- 기종 폴더·한글 카테고리 별칭 및 누락 그림 대체 처리 추가.
+- 사용자 Canvas와 같은 Cafe24 Ohsquare air Light UI 폰트 사용.
+- 동영상·게임 파일·NRO·에뮬레이터 설정은 포함/변경하지 않음.
+
+라이선스 안내:
+https://creativecommons.org/licenses/by-nc-sa/2.0/
+주의: 위 2.0 링크는 조건 이해를 위한 참고이며 Horizon 원본의 버전 번호를 확정한다는 뜻이 아닙니다.
+폰트는 별도 SIL OFL 1.1: fonts/OFL.txt 및 fonts/LICENSE-Cafe24.pdf. 폰트 이름·바이너리는 수정하지 않았습니다.

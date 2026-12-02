@@ -1,0 +1,3 @@
+name=스위치속스위치테마 - 다크
+name_en=Switch in Switch Theme - Dark
+dim=0

@@ -584,6 +584,12 @@ bool SetProp(Elem &e, const std::string &key, const std::string &val, bool isNew
     if (key == "style") return ParseChoice(val, {"text", "grid", "carousel"}, e.style) || bad("text / grid / carousel");
     if (key == "direction") return ParseChoice(val, {"horizontal", "vertical"}, e.direction) || bad("horizontal / vertical");
     if (key == "edge_fit") return ParseChoice(val, {"align", "shrink"}, e.edgeFit) || bad("align / shrink");
+    if (key == "edge_fade") {
+        int v = 0;
+        if (!ParseChoice(val, {"auto", "off"}, v)) return bad("auto / off");
+        e.noEdgeFade = v == 1;
+        return true;
+    }
     if (key == "edge_margin") return (ParseInt(val, e.edgeMargin) && e.edgeMargin >= 0 && e.edgeMargin <= 400) || bad("0~400");
     if (key == "scroll_mode") return ParseChoice(val, {"center", "edge"}, e.scrollMode) || bad("center / edge");
     if (key == "visible_items") return (ParseInt(val, e.visibleItems) && e.visibleItems >= 1 && e.visibleItems <= 31) || bad("1~31");
