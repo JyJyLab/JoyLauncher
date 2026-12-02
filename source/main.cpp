@@ -2733,7 +2733,8 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         float pos = st.pos, half = e.visibleItems / 2.0f;
         if (align) half = ((R - L) / 2.0f + bigW) / spacing;
         float focus = edgeMode ? st.selPos : pos;  // 확대·흐림 기준
-        int fadeW = !align ? 0 : EdgeFadePx(std::min(spacing, (R - L) / 5));
+        bool edgeFadeOn = !(edgeMode && !align);  // 가장자리 흐림: center·edge(align) 캐러셀 (shrink 는 따로 흐림)
+        int fadeW = !edgeFadeOn ? 0 : EdgeFadePx(std::min(spacing, (R - L) / 5));
         std::vector<std::pair<float, int>> order;  // 멀리 있는 것부터 그림
         for (int idx = std::max(0, (int)floorf(pos - half - 1)); idx <= std::min(n - 1, (int)ceilf(pos + half + 1)); idx++) {
             float d = idx - pos;
@@ -2753,7 +2754,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             }
             int ox = hz ? (int)lroundf(d * spacing) : 0, oy = hz ? 0 : (int)lroundf(d * spacing);
             SDL_Rect base = {cx + ox - cw / 2, cy + oy - ch / 2, cw, ch};
-            if (align) {  // 자리 끝을 넘는 칸: 끝 쪽으로 갈수록 흐려지는 띠로 나눠 그림 (선택 칸 제외)
+            if (edgeFadeOn) {  // 자리 끝을 넘는 칸: 끝 쪽으로 갈수록 흐려지는 띠로 나눠 그림 (선택 칸 제외)
                 int len = hz ? cw : ch, mid = c0 + (hz ? ox : oy);
                 int g = std::max(e.cardGrow, e.selectorGrow);
                 int a0 = mid - (int)(len * sc / 2) - g, a1 = mid + (int)(len * sc / 2) + g;
