@@ -20,7 +20,7 @@ color.menu_select_text = #ffffff
 anim_ms = 197
 bg_fade_ms = 444
 transition = fade
-requires = 1.1.0
+requires = 1.6.0
 
 [categories.background]
 fallback = backgrounds/default.jpg
@@ -63,6 +63,7 @@ rect = 40,30,0,0
 
 [categories.list]
 style = grid
+scroll_mode = center
 rect = 112,112,1056,520
 columns = 5
 rows = 2

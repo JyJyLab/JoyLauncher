@@ -583,6 +583,9 @@ bool SetProp(Elem &e, const std::string &key, const std::string &val, bool isNew
     // list
     if (key == "style") return ParseChoice(val, {"text", "grid", "carousel"}, e.style) || bad("text / grid / carousel");
     if (key == "direction") return ParseChoice(val, {"horizontal", "vertical"}, e.direction) || bad("horizontal / vertical");
+    if (key == "edge_fit") return ParseChoice(val, {"align", "shrink"}, e.edgeFit) || bad("align / shrink");
+    if (key == "edge_margin") return (ParseInt(val, e.edgeMargin) && e.edgeMargin >= 0 && e.edgeMargin <= 400) || bad("0~400");
+    if (key == "scroll_mode") return ParseChoice(val, {"center", "edge"}, e.scrollMode) || bad("center / edge");
     if (key == "visible_items") return (ParseInt(val, e.visibleItems) && e.visibleItems >= 1 && e.visibleItems <= 31) || bad("1~31");
     if (key == "center_scale" || key == "side_scale") {
         char *end = nullptr;
@@ -607,6 +610,13 @@ bool SetProp(Elem &e, const std::string &key, const std::string &val, bool isNew
     }
     if (key == "columns") return (ParseInt(val, e.columns) && e.columns >= 1 && e.columns <= 40) || bad("1~40");
     if (key == "rows") return (ParseInt(val, e.rows) && e.rows >= 0 && e.rows <= 60) || bad("0~60");
+    if (key == "peek") {
+        char *end = nullptr;
+        double d = strtod(val.c_str(), &end);
+        if (end == val.c_str() || *end || d < 0 || d > 0.95) return bad("0~0.95");
+        e.peek = (float)d;
+        return true;
+    }
     if (key == "gap") {
         if (ParseInts(val, v4, 2)) { e.gapX = v4[0]; e.gapY = v4[1]; return true; }
         if (ParseInt(val, v4[0])) { e.gapX = e.gapY = v4[0]; return true; }

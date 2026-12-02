@@ -56,7 +56,7 @@ static const SDL_Color kDark = {20, 20, 26, 255};
 static const SDL_Color kSel = {70, 70, 96, 255};
 
 // 옵션 창(Y)의 항목
-enum class MenuAct { Theme, FtpRecv, Video, Refresh, Update, Language, Effects, BgmMenu, SoundCommon, SoundTheme, SoundVideo, SoundOff, BgmVolume, BgmOrder, BgmNext, AppFav, EmuPick, SwapAB, Overlay, RootPick, Exit,
+enum class MenuAct { Theme, FtpRecv, Video, Refresh, Update, Language, Effects, BgmMenu, SoundCommon, SoundTheme, SoundVideo, SoundOff, BgmVolume, BgmOrder, BgmNext, AppFav, EmuPick, SwapAB, Overlay, RootPick, Exit, EdgeFade, EdgeFadeLevel,
                      CatRom, CatTheme, CatSystem };  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창)
 struct MenuItem {
     std::string label;
@@ -88,6 +88,13 @@ static bool gBgmLive = false;               // 시작 준비가 끝남 (그 전�
 static int gBgmVolume = 60;                 // 0~100
 static bool gBgmShuffle = false;
 static bool gEffects = true;      // 설정: 화면 효과 (effects=on/off)
+static bool gEdgeFade = true;     // 설정: 목록 가장자리 흐림 (edge_fade=on/off, v1.5.2)
+static int gEdgeFadeLevel = 3;    // 설정: 흐림 강도 1~5 (흐려지는 폭 ×0.5 ×0.75 ×1 ×1.5 ×2)
+// 테마의 흐림 폭에 옵션(켬/끔·강도)을 적용
+static int EdgeFadePx(int w) {
+    static const float kMul[] = {0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
+    return gEdgeFade && w > 0 ? std::max(1, (int)(w * kMul[std::max(1, std::min(5, gEdgeFadeLevel)) - 1])) : 0;
+}
 static bool gAnimAllowed = true;  // 데스크톱 스냅샷에서는 끔
 static bool AnimOn() { return gEffects && gAnimAllowed; }
 static float Ease(float t) {
@@ -215,6 +222,8 @@ static void BuildMenu() {
     gThemeMenu.clear();
     gThemeMenu.push_back({Fmt(T("테마 선택 (현재: %s)"), theme.c_str()), MenuAct::Theme});
     gThemeMenu.push_back({Fmt(T("화면 효과 (움직임·전환): %s"), onOff[gEffects]), MenuAct::Effects, gEffects});
+    gThemeMenu.push_back({Fmt(T("목록 가장자리 흐림: %s"), onOff[gEdgeFade]), MenuAct::EdgeFade, gEdgeFade});
+    gThemeMenu.push_back({Fmt(T("흐림 강도: %d / 5"), gEdgeFadeLevel), MenuAct::EdgeFadeLevel});
     gThemeMenu.push_back({Fmt(T("미리보기 영상 재생: %s"), onOff[gVideoOn]), MenuAct::Video, gVideoOn});
     gThemeMenu.push_back({T("PC에서 테마 받기 (FTP)"), MenuAct::FtpRecv});
     // 시스템 설정. BGM · 소리 설정 창: 소리는 넷 중 하나 (● = 지금 고른 것), 아래는 BGM 볼륨·순서
@@ -894,6 +903,9 @@ static void SaveSettings() {
     o << "bgm_shuffle=" << (gBgmShuffle ? "on" : "off") << "\n";
     o << T("# 화면 효과: on = 테마의 움직임·화면 전환 사용, off = 끔") << "\n";
     o << "effects=" << (gEffects ? "on" : "off") << "\n";
+    o << T("# 목록 가장자리 흐림 (테마 scroll_mode = edge·center): edge_fade = on/off, edge_fade_level = 1~5 (흐려지는 폭)") << "\n";
+    o << "edge_fade=" << (gEdgeFade ? "on" : "off") << "\n";
+    o << "edge_fade_level=" << gEdgeFadeLevel << "\n";
     o << T("# A·B 버튼 바꾸기: off = A 선택·B 취소, on = B 선택·A 취소") << "\n";
     o << "swap_ab=" << (gSwapAB ? "on" : "off") << "\n";
     o << T("# 화면 컨트롤러(터치): auto = 컨트롤러가 없을 때, on = 항상, off = 끔") << "\n";
@@ -923,6 +935,8 @@ static void LoadSettings() {
         if (line.rfind("bgm_volume=", 0) == 0) gBgmVolume = std::max(0, std::min(100, atoi(line.c_str() + 11)));
         if (line.rfind("bgm_shuffle=", 0) == 0) gBgmShuffle = line.substr(12) == "on";
         if (line.rfind("effects=", 0) == 0) gEffects = line.substr(8) != "off";
+        if (line.rfind("edge_fade=", 0) == 0) gEdgeFade = line.substr(10) != "off";
+        if (line.rfind("edge_fade_level=", 0) == 0) gEdgeFadeLevel = std::max(1, std::min(5, atoi(line.c_str() + 16)));
         if (line.rfind("swap_ab=", 0) == 0) gSwapAB = line.substr(8) == "on";
         if (line.rfind("overlay=", 0) == 0) {
             std::string v = line.substr(8);
@@ -2617,7 +2631,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         ch = e.itemH > 0 ? e.itemH : hz ? (int)(e.h / std::max(1.0f, e.centerScale)) : std::max(8, cw / 3);
     } else {
         cw = std::max(1, (e.w - e.gapX * (cols - 1)) / cols);
-        ch = std::max(1, (e.h - e.gapY * (rows - 1)) / rows);
+        ch = std::max(1, (int)((e.h - e.gapY * (rows - 1 + e.peek)) / (rows + e.peek)));
     }
     std::string kind = e.image.empty() ? (c.games ? "boxart" : "icon") : e.image;
     float maxSc = carousel ? std::max(1.0f, std::max(e.centerScale, e.sideScale)) : 1.0f;
@@ -2676,24 +2690,98 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         gAlpha = oldAlpha;
     };
     if (carousel) {
-        ListAnim &st = AnimFor(akey, listId, sel, (float)sel, ms);
-        float pos = st.pos, half = e.visibleItems / 2.0f;
+        // edge: 커서는 보이는 범위 안에서 움직이고 끝에 닿을 때만 목록이 밀림. 크기·흐림은 커서 기준
+        //   align(기본): 칸 간격 그대로, 선택 칸을 이동 방향 끝(여백 edge_margin)에 붙임, 반대쪽은 잘리며 흐려짐
+        //   shrink: 보이는 칸(visible_items)이 다 들어오게 칸 사이를 줄임
+        bool edgeMode = e.scrollMode == 1;
+        bool align = edgeMode && e.edgeFit == 0;
+        int V = std::max(1, e.visibleItems);
         bool hz = e.direction == 0;
         int spacing = e.spacing > 0 ? e.spacing : (hz ? cw + e.gapX : ch + e.gapY);
+        int bigW = (int)((hz ? cw : ch) * maxSc) + 2 * std::max(e.cardGrow, e.selectorGrow);  // 가장 크게 보이는 칸 폭
+        if (edgeMode && !align && V > 1) {
+            int room = (hz ? e.w : e.h) - 2 * e.edgeMargin - bigW;
+            spacing = std::max(1, std::min(spacing, room / (V - 1)));
+        }
+        spacing = std::max(1, spacing);
         int cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+        int c0 = hz ? cx : cy, L = hz ? e.x : e.y, R = L + (hz ? e.w : e.h);
+        float target = (float)sel;
+        if (align) {
+            static std::map<std::string, std::pair<int, float>> posOf;  // akey -> (listId, 가운데에 오는 칸 위치)
+            auto it = posOf.find(akey);
+            float sp = (float)spacing, hb = bigW / 2.0f, m = (float)e.edgeMargin;
+            float p = (it == posOf.end() || it->second.first != listId) ? (float)sel : it->second.second;
+            float pMin = sel - (R - m - hb - c0) / sp, pMax = sel - (L + m + hb - c0) / sp;  // 선택 칸이 여백 안에 드는 범위
+            p = std::max(pMin, std::min(p, pMax));
+            float p0 = (c0 - L - m - hb) / sp, pn = (n - 1) - (R - m - hb - c0) / sp;  // 첫 칸 왼쪽 붙임 · 끝 칸 오른쪽 붙임
+            p = pn < p0 ? p0 : std::max(p0, std::min(p, pn));
+            posOf[akey] = {listId, p};
+            target = p;
+        } else if (edgeMode) {
+            static std::map<std::string, std::pair<int, int>> firstOf;  // akey -> (listId, first)
+            auto it = firstOf.find(akey);
+            int first = (it == firstOf.end() || it->second.first != listId) ? sel - V / 2 : it->second.second;
+            if (sel < first) first = sel;
+            if (sel > first + V - 1) first = sel - V + 1;
+            first = std::max(0, std::min(first, n - V));
+            firstOf[akey] = {listId, first};
+            target = first + (V - 1) / 2.0f;
+            if (n < V) target = (n - 1) / 2.0f;  // 칸이 모자라면 가운데 정렬
+        }
+        ListAnim &st = AnimFor(akey, listId, sel, target, ms);
+        float pos = st.pos, half = e.visibleItems / 2.0f;
+        if (align) half = ((R - L) / 2.0f + bigW) / spacing;
+        float focus = edgeMode ? st.selPos : pos;  // 확대·흐림 기준
+        int fadeW = !align ? 0 : EdgeFadePx(std::min(spacing, (R - L) / 5));
         std::vector<std::pair<float, int>> order;  // 멀리 있는 것부터 그림
         for (int idx = std::max(0, (int)floorf(pos - half - 1)); idx <= std::min(n - 1, (int)ceilf(pos + half + 1)); idx++) {
             float d = idx - pos;
             if (fabsf(d) > half + 0.5f) continue;
-            order.push_back({fabsf(d), idx});
+            order.push_back({fabsf(idx - focus), idx});
         }
         std::sort(order.begin(), order.end(), [](const std::pair<float, int> &x, const std::pair<float, int> &y) { return x.first > y.first; });
+        int scrH = 4000;
         for (const auto &o : order) {
-            float d = o.second - pos, f = std::min(1.0f, fabsf(d));
+            float d = o.second - pos, f = std::min(1.0f, fabsf(o.second - focus));
             float sc = e.centerScale + (e.sideScale - e.centerScale) * f;
             int alpha = (int)(255 + (e.sideAlpha - 255) * f);
+            if (edgeMode && !align) {  // 보이는 칸 밖으로 나가는 칸은 넘친 만큼 흐려짐 (한 칸 넘으면 안 보임)
+                float over = fabsf(d) - (V - 1) / 2.0f;
+                if (over > 0) alpha = (int)(alpha * std::max(0.0f, 1.0f - over));
+                if (alpha <= 0) continue;
+            }
             int ox = hz ? (int)lroundf(d * spacing) : 0, oy = hz ? 0 : (int)lroundf(d * spacing);
             SDL_Rect base = {cx + ox - cw / 2, cy + oy - ch / 2, cw, ch};
+            if (align) {  // 자리 끝을 넘는 칸: 끝 쪽으로 갈수록 흐려지는 띠로 나눠 그림 (선택 칸 제외)
+                int len = hz ? cw : ch, mid = c0 + (hz ? ox : oy);
+                int g = std::max(e.cardGrow, e.selectorGrow);
+                int a0 = mid - (int)(len * sc / 2) - g, a1 = mid + (int)(len * sc / 2) + g;
+                if (a1 <= L || a0 >= R) continue;
+                if (o.second != sel && fadeW > 0 && (a0 < L + fadeW || a1 > R - fadeW)) {
+                    const int step = 6;
+                    for (int x = std::max(a0, L); x < std::min(a1, R);) {
+                        int x1;
+                        float t;
+                        if (x >= L + fadeW && x < R - fadeW) {  // 가운데 흐림 없는 부분은 한 번에
+                            x1 = std::min(std::min(a1, R), R - fadeW);
+                            t = 1.0f;
+                        } else {
+                            x1 = std::min(std::min(a1, R), x + step);
+                            float xm = (x + x1) / 2.0f;
+                            t = std::min(1.0f, std::min((xm - L) / fadeW, (R - xm) / fadeW));
+                        }
+                        if (t > 0.01f) {
+                            SDL_Rect clip = hz ? SDL_Rect{x, e.y - scrH, x1 - x, e.h + scrH * 2} : SDL_Rect{e.x - scrH, x, e.w + scrH * 2, x1 - x};
+                            SDL_RenderSetClipRect(a.r, &clip);
+                            cell(o.second, false, base, sc, (int)(alpha * t));
+                        }
+                        x = x1;
+                    }
+                    SDL_RenderSetClipRect(a.r, nullptr);
+                    continue;
+                }
+            }
             cell(o.second, o.second == sel, base, sc, alpha);
         }
         // 다음·이전 그림 미리 읽기
@@ -2702,7 +2790,88 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
                 if (idx >= 0 && idx < n) Thumb(a, cellPath(idx), tw, th, false, false);
         int big = (int)((hz ? ch : cw) * maxSc / 2) + std::max(e.cardGrow, e.selectorGrow);  // 가장 크게 보이는 칸의 반
         int edge = hz ? std::max(e.y + e.h, cy + big) : std::max(e.x + e.w, cx + big);
-        ElemScrollbar(a, e, n > 1, !hz, std::min(hz ? e.w : e.h, 320), pos, 1.0f, n, edge);
+        ElemScrollbar(a, e, n > 1, !hz, std::min(hz ? e.w : e.h, 320), focus, 1.0f, n, edge);
+        return;
+    }
+    if (e.scrollMode >= 0) {  // 격자 center / edge (v1.5.2): 줄 단위로 부드럽게 밀고, 자리 위아래 끝은 그라데이션으로 흐림
+        float rowH = (float)(ch + e.gapY);
+        int selRow = sel / std::max(1, cols), lastRow = (n - 1) / std::max(1, cols);
+        int g = std::max(e.cardGrow, e.selectorGrow);
+        float hb = (ch * std::max(1.0f, e.selScale)) / 2.0f + g;  // 선택 칸(확대)의 반 높이
+        float m = (float)e.edgeMargin;
+        float target;  // 맨 위에 오는 줄 위치 (소수)
+        if (e.scrollMode == 0) {
+            target = selRow + (ch / 2.0f - e.h / 2.0f) / rowH;  // 선택 줄 가운데
+        } else {
+            static std::map<std::string, std::pair<int, float>> posOf;
+            auto it = posOf.find(akey);
+            float p = (it == posOf.end() || it->second.first != listId) ? selRow + (ch / 2.0f - e.h / 2.0f) / rowH : it->second.second;
+            float pMin = selRow - (e.h - m - hb - ch / 2.0f) / rowH, pMax = selRow - (m + hb - ch / 2.0f) / rowH;
+            p = std::max(pMin, std::min(p, pMax));
+            float p0 = (ch / 2.0f - hb - m) / rowH, pn = lastRow - (e.h - m - hb - ch / 2.0f) / rowH;
+            p = pn < p0 ? p0 : std::max(p0, std::min(p, pn));
+            posOf[akey] = {listId, p};
+            target = p;
+        }
+        ListAnim &st = AnimFor(akey, listId, sel, target, ms);
+        float vr = st.pos;
+        float tsel = ms > 0 ? Ease((SDL_GetTicks() - st.at) / (float)ms) : 1.0f;
+        auto scaleOf = [&](int idx) {
+            if (idx == sel) return 1.0f + (e.selScale - 1.0f) * tsel;
+            if (idx == st.prev && tsel < 1.0f) return e.selScale - (e.selScale - 1.0f) * tsel;
+            return 1.0f;
+        };
+        auto baseOf = [&](int idx) {
+            float rowf = idx / cols - vr;
+            return SDL_Rect{e.x + (idx % cols) * (cw + e.gapX), e.y + (int)floorf(rowf * rowH + 0.5f), cw, ch};
+        };
+        int fadeW = EdgeFadePx(std::min((int)rowH, e.h / 5));
+        int T = e.y, B = e.y + e.h;
+        auto draw = [&](int idx, bool s) {
+            SDL_Rect b = baseOf(idx);
+            float sc = scaleOf(idx);
+            int a0 = b.y + b.h / 2 - (int)(b.h * sc / 2) - g, a1 = b.y + b.h / 2 + (int)(b.h * sc / 2) + g;
+            if (a1 <= T || a0 >= B) return;
+            if (s || fadeW <= 0 || (a0 >= T + fadeW && a1 <= B - fadeW)) {
+                if (!s && (a0 < T || a1 > B)) {  // 흐림 없음: 자리 끝에서 자름
+                    SDL_Rect clip = {e.x - 4000, T, e.w + 8000, e.h};
+                    SDL_RenderSetClipRect(a.r, &clip);
+                    cell(idx, s, b, sc, 255);
+                    SDL_RenderSetClipRect(a.r, nullptr);
+                } else cell(idx, s, b, sc, 255);
+                return;
+            }
+            const int step = 6;
+            for (int y = std::max(a0, T); y < std::min(a1, B);) {
+                int y1;
+                float t;
+                if (y >= T + fadeW && y < B - fadeW) {
+                    y1 = std::min(std::min(a1, B), B - fadeW);
+                    t = 1.0f;
+                } else {
+                    y1 = std::min(std::min(a1, B), y + step);
+                    float ym = (y + y1) / 2.0f;
+                    t = std::min(1.0f, std::min((ym - T) / fadeW, (B - ym) / fadeW));
+                }
+                if (t > 0.01f) {
+                    SDL_Rect clip = {e.x - 4000, y, e.w + 8000, y1 - y};
+                    SDL_RenderSetClipRect(a.r, &clip);
+                    cell(idx, false, b, sc, (int)(255 * t));
+                }
+                y = y1;
+            }
+            SDL_RenderSetClipRect(a.r, nullptr);
+        };
+        int r0 = std::max(0, (int)floorf(vr) - 1), r1 = std::min(lastRow, (int)ceilf(vr + e.h / rowH) + 1);
+        int start = r0 * cols, end = std::min(n, (r1 + 1) * cols);
+        for (int idx = start; idx < end; idx++)
+            if (idx != sel) draw(idx, false);
+        if (sel >= start && sel < end) draw(sel, true);  // 선택 칸은 맨 위에
+        int totalRows = lastRow + 1;
+        float vis = e.h / rowH;
+        ElemScrollbar(a, e, totalRows > (int)vis, true, e.h, std::max(0.0f, vr), vis, totalRows);
+        for (int idx = end; idx < std::min(n, end + cols * 2) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, false, false);
+        for (int idx = start - 1; idx >= std::max(0, start - cols * 2) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, false, false);
         return;
     }
     ListAnim &st = AnimFor(akey, listId, sel, (float)(top / std::max(1, cols)), ms);
@@ -2714,23 +2883,32 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         if (idx == st.prev && tsel < 1.0f) return e.selScale - (e.selScale - 1.0f) * tsel;
         return 1.0f;
     };
-    if (frac) {
+    bool peek = e.peek > 0.001f;  // 반쯤 보이는 아랫줄: 영역 아래 끝에서 자름
+    if (frac || peek) {
         int m = std::max(e.selectorGrow, e.cardGrow) + (int)((e.selScale - 1.0f) * std::max(cw, ch) / 2) + 6;
         SDL_Rect clip = {e.x - m, e.y - m, e.w + m * 2, e.h + m * 2};
+        if (peek) clip.h = e.h + m;
         SDL_RenderSetClipRect(a.r, &clip);
     }
     int firstRow = (int)floorf(vrow + 0.0005f);
-    int start = std::max(0, firstRow * cols), end = std::min(n, (firstRow + rows + (frac ? 1 : 0)) * cols);
+    int start = std::max(0, firstRow * cols), end = std::min(n, (firstRow + rows + (frac ? 1 : 0) + (peek ? 1 : 0)) * cols);
     auto baseOf = [&](int idx) {
         float rowf = idx / cols - vrow;
         return SDL_Rect{e.x + (idx % cols) * (cw + e.gapX), e.y + (int)floorf(rowf * (ch + e.gapY) + 0.5f), cw, ch};
     };
     bool prevAnim = st.prev >= start && st.prev < end && st.prev != sel && tsel < 1.0f;
+    // peek 격자: 위로 밀려 나가는 줄은 잘리기 전에 흐려짐 (넘친 높이만큼)
+    auto alphaOf = [&](int idx) {
+        if (!peek) return 255;
+        SDL_Rect b = baseOf(idx);
+        if (b.y >= e.y) return 255;
+        return std::max(0, (int)(255 * (1.0f - (e.y - b.y) / (float)std::max(1, ch / 2))));
+    };
     for (int idx = start; idx < end; idx++)
-        if (idx != sel && !(prevAnim && idx == st.prev)) cell(idx, false, baseOf(idx), 1.0f, 255);
-    if (prevAnim) cell(st.prev, false, baseOf(st.prev), scaleOf(st.prev), 255);
-    if (sel >= start && sel < end) cell(sel, true, baseOf(sel), scaleOf(sel), 255);  // 선택된 칸은 맨 위에 (확대했을 때 옆 칸을 덮음)
-    if (frac) SDL_RenderSetClipRect(a.r, nullptr);
+        if (idx != sel && !(prevAnim && idx == st.prev)) cell(idx, false, baseOf(idx), 1.0f, alphaOf(idx));
+    if (prevAnim) cell(st.prev, false, baseOf(st.prev), scaleOf(st.prev), alphaOf(st.prev));
+    if (sel >= start && sel < end) cell(sel, true, baseOf(sel), scaleOf(sel), alphaOf(sel));  // 선택된 칸은 맨 위에 (확대했을 때 옆 칸을 덮음)
+    if (frac || peek) SDL_RenderSetClipRect(a.r, nullptr);
     int totalRows = (n + cols - 1) / std::max(1, cols);
     ElemScrollbar(a, e, totalRows > rows, true, e.h, vrow, (float)rows, totalRows);
     // 보이는 칸을 다 읽었으면 다음·이전 쪽 그림을 미리 읽어 둔다 (넘길 때 바로 보이게)
@@ -3040,7 +3218,7 @@ static void RenderEmuPick(App &a) {
 }
 
 static bool Adjustable(MenuAct m) {
-    return m == MenuAct::Language || m == MenuAct::Effects || m == MenuAct::BgmVolume || m == MenuAct::BgmOrder || m == MenuAct::SwapAB ||
+    return m == MenuAct::Language || m == MenuAct::Effects || m == MenuAct::EdgeFade || m == MenuAct::EdgeFadeLevel || m == MenuAct::BgmVolume || m == MenuAct::BgmOrder || m == MenuAct::SwapAB ||
            m == MenuAct::Overlay || m == MenuAct::Video;
 }
 
@@ -4592,6 +4770,10 @@ int main(int argc, char **argv) {
             ApplyLanguage();
         } else if (act == MenuAct::Effects) {
             gEffects = !gEffects;
+        } else if (act == MenuAct::EdgeFade) {
+            gEdgeFade = !gEdgeFade;
+        } else if (act == MenuAct::EdgeFadeLevel) {
+            gEdgeFadeLevel = (gEdgeFadeLevel - 1 + 5 + dir) % 5 + 1;
         } else if (act == MenuAct::Video) {
             gVideoOn = !gVideoOn;
             ApplyVideo();
@@ -4724,7 +4906,7 @@ int main(int argc, char **argv) {
             a.messageModal = true;
         } else if (m.act == MenuAct::Update) {
             runUpdate(idx);
-        } else if (m.act == MenuAct::Language || m.act == MenuAct::Effects || m.act == MenuAct::SwapAB || m.act == MenuAct::Overlay ||
+        } else if (m.act == MenuAct::Language || m.act == MenuAct::Effects || m.act == MenuAct::EdgeFade || m.act == MenuAct::EdgeFadeLevel || m.act == MenuAct::SwapAB || m.act == MenuAct::Overlay ||
                    m.act == MenuAct::Video) {
             adjust(m.act, 1);
         } else if (m.act == MenuAct::AppFav) {

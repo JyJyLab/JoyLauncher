@@ -7,12 +7,12 @@ requires = 1.1.0
 canvas = 720x720
 font = fonts/regular.otf
 font_bold = fonts/display.otf
-background_color = #f2f0e9
+background_color = #f7f1e4
 color.text = #111110
 color.dim = #77756f
 color.accent = #ff650b
 color.selection = #dedbd3
-color.bar = #f2f0e9
+color.bar = #f7f1e4
 color.line = #111110
 color.rule = #dedbd3
 anim_ms = 180
@@ -165,10 +165,16 @@ PC엔진 = PC Engine
 즐겨찾기 = Favorites
 
 [strings]
+# 보기 전환(ZL/ZR) 했을 때 빈 보기 안내문 숨김
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
 hint.categories = [A] 열기  [B] 종료  [X] BGM  [Y] 옵션  ◀▶ 선택
 hint.games = [A] 실행  [B] 뒤로  [X] BGM  [Y] 옵션  [L/R] 분류  [ZL/ZR] 보기  [-] ★
 
 [strings.en]
+# 보기 전환(ZL/ZR) 했을 때 빈 보기 안내문 숨김
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
 hint.categories = [A] Open  [B] Exit  [X] BGM  [Y] Options  ◀▶ Select
 hint.games = [A] Play  [B] Back  [X] BGM  [Y] Options  [L/R] System  [ZL/ZR] View  [-] ★
 
@@ -187,14 +193,15 @@ visible = off
 
 [categories.mark]
 type = rect
-rect = 24,23,16,16
+rect = 24,21,16,16
 color = accent
 z = 20
 
 [categories.brand]
 type = text
-text = ARCHIVE / PLAY
-rect = 50,15,400,36
+text = JOYLAUNCHER - ARCHIVE / PLAY
+rect = 50,8,400,44
+valign = center
 size = 24
 font = bold
 color = text
@@ -241,14 +248,15 @@ visible = off
 
 [games.mark]
 type = rect
-rect = 24,23,16,16
+rect = 24,21,16,16
 color = accent
 z = 20
 
 [games.brand]
 type = text
-text = ARCHIVE / PLAY
-rect = 50,15,400,36
+text = JOYLAUNCHER - ARCHIVE / PLAY
+rect = 50,8,400,44
+valign = center
 size = 24
 font = bold
 color = text
