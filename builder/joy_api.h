@@ -48,3 +48,5 @@ int JoyView();
 void JoyReloadCategories();
 // 나만의 카테고리를 적용하기 전의 원래 카테고리
 std::vector<JoyCollectionInfo> JoyBaseCollections();
+// 목록 글자 대비 점검 (v1.6.3): 선택 막대·칸 바탕색 위 글자가 4.5:1 미만인 곳. 그림 바탕은 점검 못 함
+std::vector<std::string> JoyContrastIssues();

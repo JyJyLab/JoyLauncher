@@ -606,6 +606,17 @@ bool SetProp(Elem &e, const std::string &key, const std::string &val, bool isNew
         if (ParseInts(val, v4, 2)) { e.itemW = v4[0]; e.itemH = v4[1]; return true; }
         return bad("item_size = w,h");
     }
+    if (key == "shadow") { bool b; if (!ParseBool(val, b)) return bad("on / off"); e.shadow = b; return true; }
+    if (key == "shadow_radius") return (ParseInt(val, e.shadowRadius) && e.shadowRadius >= 0 && e.shadowRadius <= 60) || bad("0~60");
+    if (key == "shadow_inset") {
+        int v[2] = {0, 0};
+        int n = sscanf(val.c_str(), "%d,%d", &v[0], &v[1]);
+        if (n < 1 || v[0] < 0 || v[1] < 0 || v[0] > 100 || v[1] > 100) return bad("x 또는 x,y (0~100)");
+        e.shadowInX = v[0];
+        e.shadowInY = n > 1 ? v[1] : v[0];
+        return true;
+    }
+    if (key == "ease") return ParseChoice(val, {"smooth", "spring"}, e.ease) || bad("smooth / spring");
     if (key == "anim_ms") return (ParseInt(val, e.animMs) && e.animMs >= 0 && e.animMs <= 3000) || bad("0~3000");
     if (key == "row_height") {
         char *end = nullptr;
@@ -778,8 +789,16 @@ void Parse(Layout &l, std::istream &in, bool builtin) {
                 int v;
                 if (!ParseInt(val, v) || v < 0 || v > 3000) problem(key + ": 0~3000");
                 else (key == "anim_ms" ? l.animMs : key == "bg_fade_ms" ? l.bgFadeMs : l.transitionMs) = v;
+            } else if (key == "anim_ease") {
+                if (!ParseChoice(val, {"smooth", "spring"}, l.ease)) problem("anim_ease: smooth / spring");
+            } else if (key == "image_outline") {
+                if (!ParseChoice(val, {"off", "black", "white"}, l.imgOutline)) problem("image_outline: off / black / white");
+            } else if (key == "contrast") {
+                int v;
+                if (!ParseChoice(val, {"auto", "off"}, v)) problem("contrast: auto / off");
+                else l.contrast = v == 0;
             } else if (key == "transition") {
-                if (!ParseChoice(val, {"none", "fade", "slide"}, l.transition)) problem("transition: none / fade / slide");
+                if (!ParseChoice(val, {"none", "fade", "slide", "rise"}, l.transition)) problem("transition: none / fade / slide / rise");
             }
             else if (key == "button_icons") {
                 bool b;

@@ -61,7 +61,7 @@ size_t WriteString(char *p, size_t s, size_t n, void *ud) {
 
 bool HttpGet(const std::string &url, std::string &out, std::string &err) {
     CURL *c = curl_easy_init();
-    if (!c) { err = T("curl 초기화 실패"); return false; }
+    if (!c) { err = T("네트워크를 준비하지 못했습니다 (curl) · 런처를 다시 시작하세요"); return false; }
     struct curl_slist *h = nullptr;
     h = curl_slist_append(h, "Accept: application/vnd.github+json");
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());
@@ -250,7 +250,7 @@ bool HttpGetLauncherRelease(std::string &out, std::string &err) {
     std::string j;
     if (!HttpGet(kReleasesApi, j, err)) return false;
     size_t arr = j.find('[');
-    if (arr == std::string::npos) { err = T("릴리스 정보를 읽을 수 없습니다"); return false; }
+    if (arr == std::string::npos) { err = T("릴리스 정보를 읽을 수 없습니다 · 잠시 뒤 다시 확인하세요"); return false; }
     std::string best, bestVer;
     for (size_t o = j.find('{', arr); o != std::string::npos; ) {
         size_t oend = MatchBracket(j, o);
@@ -313,7 +313,7 @@ bool DownloadVerified(const Asset &a, const std::string &path, std::string &err,
                       const std::function<bool(long long, long long)> &progress) {
     DlCtx d;
     d.f = fopen(path.c_str(), "wb");
-    if (!d.f) { err = T("임시 파일을 만들 수 없습니다"); return false; }
+    if (!d.f) { err = T("임시 파일을 만들 수 없습니다 · SD 빈 공간을 확인하세요"); return false; }
     d.total = a.size;
     d.progress = &progress;
     CURL *c = curl_easy_init();
@@ -336,7 +336,7 @@ bool DownloadVerified(const Asset &a, const std::string &path, std::string &err,
     if (code != 200 || !closed) return fail(Fmt(T("내려받기 실패 (응답 %d)"), (int)code));
     if (a.size > 0 && d.got != a.size) return fail(T("파일 크기가 맞지 않습니다"));
     if (a.sha256.empty()) return fail(T("검증 정보(SHA-256)가 없어 설치하지 않았습니다"));
-    if (d.sha.Hex() != a.sha256) return fail(T("검증 실패 (SHA-256 불일치)"));
+    if (d.sha.Hex() != a.sha256) return fail(T("받은 파일이 손상되었습니다 (SHA-256 불일치) · 다시 받으세요"));
     return true;
 }
 
@@ -351,7 +351,7 @@ void MakeDirs(const std::string &path) {  // path 의 상위 폴더들
 // zip 안에서 prefix 로 시작하는 파일을 dest 아래에 (prefix 를 뗀 경로로) 푼다
 bool ExtractPrefix(const std::string &zip, const std::string &prefix, const std::string &dest, int &files, std::string &err) {
     FILE *f = fopen(zip.c_str(), "rb");
-    if (!f) { err = T("내려받은 파일을 열 수 없습니다"); return false; }
+    if (!f) { err = T("내려받은 파일을 열 수 없습니다 · 다시 받아 보세요"); return false; }
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -386,14 +386,14 @@ bool ExtractPrefix(const std::string &zip, const std::string &prefix, const std:
             memcpy(out.data(), &z[data], usize);
         } else if (method == 8) {
             z_stream s = {};
-            if (inflateInit2(&s, -MAX_WBITS) != Z_OK) { err = T("압축 해제 실패"); return false; }
+            if (inflateInit2(&s, -MAX_WBITS) != Z_OK) { err = T("압축을 풀지 못했습니다 · SD 빈 공간을 확인한 뒤 다시 받으세요"); return false; }
             s.next_in = &z[data];
             s.avail_in = csize;
             s.next_out = out.data();
             s.avail_out = usize;
             int r = inflate(&s, Z_FINISH);
             inflateEnd(&s);
-            if (r != Z_STREAM_END || s.total_out != usize) { err = T("압축 해제 실패"); return false; }
+            if (r != Z_STREAM_END || s.total_out != usize) { err = T("압축을 풀지 못했습니다 · SD 빈 공간을 확인한 뒤 다시 받으세요"); return false; }
         } else {
             err = T("지원하지 않는 압축 방식입니다");
             return false;
@@ -407,12 +407,12 @@ bool ExtractPrefix(const std::string &zip, const std::string &prefix, const std:
         remove(path.c_str());
         if (!ok || rename(tmp.c_str(), path.c_str()) != 0) {
             remove(tmp.c_str());
-            err = T("테마 파일을 쓸 수 없습니다") + std::string(": ") + rel;
+            err = T("테마 파일을 쓸 수 없습니다 · SD 빈 공간을 확인하세요") + std::string(": ") + rel;
             return false;
         }
         files++;
     }
-    if (files == 0) { err = T("받은 파일에 테마가 없습니다"); return false; }
+    if (files == 0) { err = T("받은 파일에 테마가 없습니다 · zip 안에 theme.txt 가 든 폴더가 있어야 합니다"); return false; }
     return true;
 }
 
@@ -458,11 +458,11 @@ int CompareVersions(const std::string &a, const std::string &b) {
 
 bool FetchLatestRelease(UpdateInfo &info, std::string &err) {
     NetGuard net;
-    if (!net.ok) { err = T("네트워크를 사용할 수 없습니다"); return false; }
+    if (!net.ok) { err = T("네트워크를 사용할 수 없습니다 · 인터넷 연결을 확인하세요"); return false; }
     std::string j;
     if (!HttpGetLauncherRelease(j, err)) return false;
     size_t p = FindKey(j, "tag_name", 0, j.size());
-    if (p == std::string::npos) { err = T("릴리스 정보를 읽을 수 없습니다"); return false; }
+    if (p == std::string::npos) { err = T("릴리스 정보를 읽을 수 없습니다 · 잠시 뒤 다시 확인하세요"); return false; }
     info.version = ReadJsonString(j, p);
     if (!info.version.empty() && (info.version[0] == 'v' || info.version[0] == 'V')) info.version.erase(0, 1);
     size_t bp = FindKey(j, "body", 0, j.size());
@@ -502,12 +502,12 @@ bool FetchLatestRelease(UpdateInfo &info, std::string &err) {
 bool DownloadAndInstall(const UpdateInfo &info, const std::string &selfNro, bool alsoHbmenu, std::string &err,
                         const std::function<bool(long long, long long)> &progress) {
     NetGuard net;
-    if (!net.ok) { err = T("네트워크를 사용할 수 없습니다"); return false; }
+    if (!net.ok) { err = T("네트워크를 사용할 수 없습니다 · 인터넷 연결을 확인하세요"); return false; }
     std::string self = SdPath(selfNro);
     std::string tmp = self + ".new";
     DlCtx d;
     d.f = fopen(tmp.c_str(), "wb");
-    if (!d.f) { err = T("임시 파일을 만들 수 없습니다"); return false; }
+    if (!d.f) { err = T("임시 파일을 만들 수 없습니다 · SD 빈 공간을 확인하세요"); return false; }
     d.total = info.size;
     d.progress = &progress;
     CURL *c = curl_easy_init();
@@ -531,7 +531,7 @@ bool DownloadAndInstall(const UpdateInfo &info, const std::string &selfNro, bool
     if (info.size > 0 && d.got != info.size) return fail(T("파일 크기가 맞지 않습니다"));
     std::string hex = d.sha.Hex();
     if (info.sha256.empty()) return fail(T("검증 정보(SHA-256)가 없어 설치하지 않았습니다"));
-    if (hex != info.sha256) return fail(T("검증 실패 (SHA-256 불일치)"));
+    if (hex != info.sha256) return fail(T("받은 파일이 손상되었습니다 (SHA-256 불일치) · 다시 받으세요"));
     // 실행 중인 nro(자기 자신 또는 /hbmenu.nro)는 romfs 때문에 열려 있어 지우거나 바꿀 수 없다.
     // 글꼴 등은 이미 메모리에 올라와 있으므로 romfs 를 닫고 교체한다. 실패하면 다시 연다 (성공하면 곧바로 다시 시작)
     struct RomfsReleased {
@@ -554,7 +554,7 @@ bool DownloadAndInstall(const UpdateInfo &info, const std::string &selfNro, bool
     remove(self.c_str());
     if (rename(tmp.c_str(), self.c_str()) != 0 && !CopyFile(tmp, self)) {
         CopyFile(old, self);
-        return fail(T("파일 교체 실패"));
+        return fail(T("파일을 바꾸지 못했습니다 · 런처를 다시 시작한 뒤 다시 설치하세요"));
     }
     remove(tmp.c_str());
     if (alsoHbmenu) {
@@ -590,7 +590,7 @@ bool DownloadTheme(const std::string &themesDir, const std::string &pack, int &f
     files = 0;
     UpdateCheckStop();  // 시작할 때의 확인 스레드와 통신이 겹치지 않게
     NetGuard net;
-    if (!net.ok) { err = T("네트워크를 사용할 수 없습니다"); return false; }
+    if (!net.ok) { err = T("네트워크를 사용할 수 없습니다 · 인터넷 연결을 확인하세요"); return false; }
     std::vector<Asset> assets;
     std::string version;
     if (!FetchAssets(assets, version, err)) return false;

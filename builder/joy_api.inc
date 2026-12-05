@@ -178,3 +178,27 @@ std::vector<JoyCollectionInfo> JoyBaseCollections() {
     for (const auto &c : gBaseCols) v.push_back({c.name, c.shortName, c.folders.empty() ? "" : c.folders[0], (int)c.games.size()});
     return v;
 }
+
+std::vector<std::string> JoyContrastIssues() {
+    std::vector<std::string> out;
+    const Layout &l = gTheme.layout;
+    auto chk = [&](const char *scr, const Elem &e, const char *what, const LColor &fg, const LColor &bg) {
+        SDL_Color f = LC(fg), b = LC(bg);
+        if (b.a < 160) return;
+        float r = ColorContrast(f, b);
+        if (r >= 4.5f) return;
+        char buf[256];
+        snprintf(buf, sizeof(buf), "%s.%s: %s 대비 %.1f:1 (권장 4.5:1) → %s", scr, e.name.c_str(), what, r,
+                 l.contrast ? "런처가 밝기 자동 보정" : "contrast = off 라 그대로 보임");
+        out.push_back(buf);
+    };
+    const Screen *ss[2] = {&l.categories, &l.games};
+    const char *nm[2] = {"categories", "games"};
+    for (int i = 0; i < 2; i++)
+        for (const Elem &e : ss[i]->elems) {
+            if (e.type != ElemType::List) continue;
+            if (e.style == 0) { if (e.selector.empty()) chk(nm[i], e, "선택 글자/선택 막대", e.selColor, e.selection); }
+            else if (e.hasCardColor) { chk(nm[i], e, "글자/칸 바탕", e.color, e.cardColor); chk(nm[i], e, "선택 글자/칸 바탕", e.selColor, e.cardColor); }
+        }
+    return out;
+}

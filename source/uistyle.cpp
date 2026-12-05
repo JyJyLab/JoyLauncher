@@ -66,6 +66,8 @@ static SDL_Color EnsureContrast(SDL_Color c, SDL_Color bg, float ratio) {
     }
     return Lum(bg) > 0.4f ? Col(20, 20, 24, c.a) : Col(240, 240, 245, c.a);
 }
+float ColorContrast(SDL_Color a, SDL_Color b) { return Contrast(a, b); }
+SDL_Color ReadableOn(SDL_Color c, SDL_Color bg) { return EnsureContrast(c, bg, 4.5f); }
 static SDL_Color BestOf(SDL_Color bg) {  // 흰 / 검 중 대비가 큰 쪽
     SDL_Color w = Col(240, 240, 245), k = Col(24, 24, 30);
     return Contrast(w, bg) >= Contrast(k, bg) ? w : k;

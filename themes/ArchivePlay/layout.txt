@@ -1,5 +1,5 @@
 [theme]
-requires = 1.1.0
+requires = 1.6.3
 font = fonts/regular.otf
 font_bold = fonts/display.otf
 background_color = #f7f1e4

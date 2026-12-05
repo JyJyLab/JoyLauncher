@@ -93,6 +93,10 @@ static const PropDef kProps[] = {
     {"side_scale", PK_FLOAT, TL, "양옆 크기", nullptr, nullptr, "캐러셀·움직임"},
     {"side_alpha", PK_INT, TL, "양옆 불투명도", nullptr, "0~255", "캐러셀·움직임"},
     {"anim_ms", PK_INT, TL, "움직임 시간 (ms)", nullptr, "선택·스크롤이 미끄러지는 시간. -1 = 테마 설정, 0 = 바로", "캐러셀·움직임"},
+    {"shadow", PK_CHOICE, TL, "칸 그림자", "off|on", "격자·캐러셀 칸 아래 겹친 투명 그림자, 선택 칸은 더 높이 (v1.6.3)", "칸 꾸밈"},
+    {"shadow_radius", PK_INT, TL, "그림자 모서리", nullptr, "그림자 모양의 둥근 모서리 반지름 0~60 (기본 12)", "칸 꾸밈"},
+    {"shadow_inset", PK_TEXT, TL, "그림자 안쪽 거리", nullptr, "칸 가장자리에서 그림자 모양까지 x 또는 x,y (그림 둘레 여백만큼)", "칸 꾸밈"},
+    {"ease", PK_CHOICE, TL, "움직임 곡선", "smooth|spring", "smooth = 감속, spring = 살짝 지나쳤다 돌아옴. 비우면 [theme] anim_ease (v1.6.3)", "캐러셀·움직임"},
     // 정보·사진
     {"overlay", PK_BOOL, TM, "박스 사진 겹치기", nullptr, nullptr, "사진"},
     {"title_color", PK_COLOR, TN, "제목 색", nullptr, nullptr, "정보"},

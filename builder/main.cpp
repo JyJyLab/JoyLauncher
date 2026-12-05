@@ -194,6 +194,7 @@ static void CompatCheckNow() {
         SDL_DestroyTexture(t);
         for (const auto &b : bad) B.compat.push_back(std::string(nm[i]) + ": " + b + " 가 화면 밖으로 나감");
     }
+    for (const auto &m : JoyContrastIssues()) B.compat.push_back("대비: " + m);
     if (!hasSq) B.compat.push_back("안내: layout_1x1.txt 없음 → 안드로이드 정사각 화면은 내장 1:1 구성으로 보임 (화면비 1:1 에서 \"1:1 구성 만들기\")");
     bool hb = false, af = false;
     for (const char *k : {"icons", "backgrounds", "logos"})
@@ -351,6 +352,10 @@ static std::string EffVal(const Elem &e, const std::string &k) {
     if (k == "side_scale") { snprintf(b, sizeof(b), "%g", e.sideScale); return b; }
     if (k == "side_alpha") return std::to_string(e.sideAlpha);
     if (k == "anim_ms") return std::to_string(e.animMs);
+    if (k == "shadow") return e.shadow ? "on" : "off";
+    if (k == "shadow_radius") return std::to_string(e.shadowRadius);
+    if (k == "shadow_inset") { snprintf(b, sizeof(b), "%d,%d", e.shadowInX, e.shadowInY); return b; }
+    if (k == "ease") return e.ease == 1 ? "spring" : e.ease == 0 ? "smooth" : "";
     if (k == "rows") return std::to_string(e.rows);
     if (k == "columns") return std::to_string(e.columns);
     if (k == "row_height") { snprintf(b, sizeof(b), "%g", e.rowH); return b; }
@@ -598,7 +603,7 @@ static void DuplicateSel() {
 // name: 기본 요소 이름(숨겨져 있으면 다시 보이게) 또는 "+이름" (새 요소), kvs: "키=값;키=값"
 struct PresetSec { const char *name, *kvs; };
 struct Preset { int scr; const char *group, *label, *desc; std::vector<PresetSec> secs; };  // scr: 1 카테고리 / 2 게임 / 3 둘 다
-static const char *kListReset[] = {"style", "direction", "columns", "rows", "peek", "gap", "item_size", "spacing", "scroll_mode", "edge_fit", "edge_fade", "edge_margin", "visible_items", "center_scale",
+static const char *kListReset[] = {"style", "direction", "columns", "rows", "peek", "gap", "item_size", "spacing", "scroll_mode", "ease", "edge_fit", "edge_fade", "edge_margin", "visible_items", "center_scale",
                                    "side_scale", "side_alpha", "image", "padding", "label", "label_height", "card", "card_color", "card_grow",
                                    "selector", "selector_grow", "selected_scale", "row_height", "count", "text_offset", "size"};
 static const std::vector<Preset> &Presets() {
@@ -2126,12 +2131,37 @@ static void ThemePanel() {
         }
     };
     msRow("anim_ms", "선택·스크롤 움직임", 0);
+    {
+        std::string ez = B.doc.Get("theme", "anim_ease", "smooth");
+        ImGui::SetNextItemWidth(300);
+        if (ImGui::BeginCombo("움직임 곡선", ez == "spring" ? "spring (살짝 튕김)" : "smooth (감속)")) {
+            for (const char *o : {"smooth", "spring"})
+                if (ImGui::Selectable(o, ez == o)) {
+                    PushUndo();
+                    if (std::string(o) == "smooth") B.doc.Erase("theme", "anim_ease");
+                    else B.doc.Set("theme", "anim_ease", o);
+                    Changed();
+                }
+            ImGui::EndCombo();
+        }
+    }
+    {
+        bool ct = B.doc.Get("theme", "contrast", "auto") != "off";
+        if (ImGui::Checkbox("글자 대비 자동 보정 (contrast)", &ct)) {
+            PushUndo();
+            if (ct) B.doc.Erase("theme", "contrast");
+            else B.doc.Set("theme", "contrast", "off");
+            Changed();
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("선택 막대·칸 바탕색 위 글자를 4.5:1 로 (공통 점검에 표시)");
+    }
     msRow("bg_fade_ms", "배경 바뀜 (서서히)", 0);
     {
         std::string tr = B.doc.Get("theme", "transition", "none");
         ImGui::SetNextItemWidth(300);
-        if (ImGui::BeginCombo("화면 전환", tr == "fade" ? "fade (겹쳐 바뀜)" : tr == "slide" ? "slide (밀어냄)" : "none (없음)")) {
-            for (const char *o : {"none", "fade", "slide"})
+        if (ImGui::BeginCombo("화면 전환", tr == "fade" ? "fade (겹쳐 바뀜)" : tr == "slide" ? "slide (밀어냄)" : tr == "rise" ? "rise (8px 올라오며)" : "none (없음)")) {
+            for (const char *o : {"none", "fade", "slide", "rise"})
                 if (ImGui::Selectable(o, tr == o)) {
                     PushUndo();
                     if (std::string(o) == "none") B.doc.Erase("theme", "transition");
@@ -2309,6 +2339,12 @@ static void ExportTheme(const std::string &target, bool zip) {
         for (const auto &kv : sec.kv)
             if (!kv.raw && kv.key.rfind("scrollbar", 0) == 0) sb = true;
     if (sb) need(1, 3, 4, "1.3.4");
+    // v1.6.3: 움직임 곡선(anim_ease·ease)·글자 대비(contrast)
+    bool v163 = B.doc.Has("theme", "anim_ease") || B.doc.Has("theme", "contrast") || B.doc.Has("theme", "image_outline") || B.doc.Get("theme", "transition") == "rise";
+    for (const auto &sec : B.doc.secs)
+        for (const auto &kv : sec.kv)
+            if (!kv.raw && (kv.key == "ease" || kv.key.rfind("shadow", 0) == 0)) v163 = true;
+    if (v163) need(1, 6, 3, "1.6.3");
     SaveFiles();
     std::string err;
     if (zip) {

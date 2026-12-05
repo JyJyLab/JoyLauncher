@@ -324,7 +324,7 @@ bool InstallAsHbmenu(const std::string &selfNro, std::string &msg) {
     PrevRecord r = ReadPrev();
     if (kind == HbKind::Self) {
         // 이전 버전(Temp Launcher)이 설치돼 있으면 새 버전으로 교체만
-        if (NroTitle(kHb) != "Joy Launcher" && !CopyToHbmenu(selfNro)) { msg = T("Joy Launcher 복사 실패"); return false; }
+        if (NroTitle(kHb) != "Joy Launcher" && !CopyToHbmenu(selfNro)) { msg = T("Joy Launcher 를 복사하지 못했습니다 · SD 빈 공간을 확인하세요"); return false; }
         if (r.kind.empty()) r.kind = "none";
         DisableSphairaReplace(r);
         WritePrev(r);
@@ -337,10 +337,10 @@ bool InstallAsHbmenu(const std::string &selfNro, std::string &msg) {
     if (kind == HbKind::NxHbmenu) {
         n.kind = "nx-hbmenu";
         n.path = BackupNx();
-        if (n.path.empty()) { msg = T("nx-hbmenu 백업 실패"); return false; }
+        if (n.path.empty()) { msg = T("nx-hbmenu 를 백업하지 못했습니다 · SD 빈 공간을 확인하세요"); return false; }
     } else if (kind == HbKind::Sphaira) {
         MkdirP("/switch/sphaira");
-        if (!SdExists(kSphaira) && !CopyFile(kHb, kSphaira)) { msg = T("sphaira 백업 실패"); return false; }
+        if (!SdExists(kSphaira) && !CopyFile(kHb, kSphaira)) { msg = T("sphaira 를 백업하지 못했습니다 · SD 빈 공간을 확인하세요"); return false; }
         n.kind = "sphaira";
         n.path = kSphaira;
     } else if (kind == HbKind::Other) {
@@ -348,12 +348,12 @@ bool InstallAsHbmenu(const std::string &selfNro, std::string &msg) {
         n.name = NroTitle(kHb);
         MkdirP(kPrevDir);
         n.path = std::string(kPrevDir) + "/" + SafeName(n.name) + ".nro";
-        if (!CopyFile(kHb, n.path)) { msg = T("기존 메뉴 백업 실패"); return false; }
+        if (!CopyFile(kHb, n.path)) { msg = T("기존 메뉴를 백업하지 못했습니다 · SD 빈 공간을 확인하세요"); return false; }
     } else {
         n.kind = "none";
     }
     DisableSphairaReplace(n);
-    if (!CopyToHbmenu(selfNro)) { msg = T("Joy Launcher 복사 실패"); return false; }
+    if (!CopyToHbmenu(selfNro)) { msg = T("Joy Launcher 를 복사하지 못했습니다 · SD 빈 공간을 확인하세요"); return false; }
     WritePrev(n);
     remove(SdPath(kNotice).c_str());
     msg = Fmt(T("기본 메뉴로 설정 완료 (이전: %s)"), label.c_str());
@@ -395,7 +395,7 @@ bool RestoreHbmenu(std::string &msg) {
     if (r.kind.empty()) { msg = T("되돌릴 메뉴 정보가 없습니다"); return false; }
     std::string name = r.kind == "other" ? Fmt(T("기타 (%s)"), (r.name.empty() ? NroTitle(r.path) : r.name).c_str()) : r.kind;
     if (!SdExists(r.path)) { msg = Fmt(T("%s 백업(%s)이 없어 되돌릴 수 없습니다"), name.c_str(), r.path.c_str()); return false; }
-    if (!CopyToHbmenu(r.path)) { msg = T("/hbmenu.nro 를 바꾸지 못했습니다"); return false; }
+    if (!CopyToHbmenu(r.path)) { msg = T("/hbmenu.nro 를 바꾸지 못했습니다 · SD 빈 공간을 확인한 뒤 다시 하세요"); return false; }
     // sphaira 로 되돌릴 때만 자동 덮어쓰기 설정을 처음 값으로 (다른 메뉴로 되돌릴 때 켜면 sphaira 가 그 메뉴를 덮어씀)
     if (r.kind == "sphaira" && !r.sphaira.empty() && r.sphaira != "default")
         WriteSphairaReplace(r.sphaira);

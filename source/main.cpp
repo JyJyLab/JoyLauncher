@@ -2125,6 +2125,9 @@ static SDL_Texture *Thumb(App &a, const std::string &path, int w, int h, bool co
 }
 
 // 칸에 맞춰 그리기. fit: 0 비율 유지(안에 맞춤) / 1 비율 유지(가득, 넘치면 자름) / 2 늘림
+// 마지막으로 그린 맞춤 그림 자리 (외곽선용)
+static SDL_Rect gLastFit = {0, 0, 0, 0};
+
 static void DrawFitRaw(App &a, SDL_Texture *t, int x, int y, int w, int h, int fit, int align, int valign) {
     int bw, bh;
     SDL_QueryTexture(t, nullptr, nullptr, &bw, &bh);
@@ -2132,9 +2135,11 @@ static void DrawFitRaw(App &a, SDL_Texture *t, int x, int y, int w, int h, int f
         SDL_Rect d = {x, y, bw, bh};
         SDL_RenderCopy(a.r, t, nullptr, &d);
         TrackBox(d);
+        gLastFit = d;
         return;
     }
     TrackBox({x, y, w, h});
+    gLastFit = {x, y, w, h};
     if (fit == 2) {
         SDL_Rect d = {x, y, w, h};
         SDL_RenderCopy(a.r, t, nullptr, &d);
@@ -2150,7 +2155,81 @@ static void DrawFitRaw(App &a, SDL_Texture *t, int x, int y, int w, int h, int f
         SDL_Rect d = {x + (align == 0 ? 0 : align == 2 ? w - dw : (int)(w - bw * s) / 2),
                       y + (valign == 0 ? 0 : valign == 2 ? h - dh : (int)(h - bh * s) / 2), dw, dh};
         SDL_RenderCopy(a.r, t, nullptr, &d);
+        gLastFit = d;
     }
+}
+
+
+// 박스아트·화면 그림 둘레 1px 선 (better-ui: 순검정/순흰 10%, 색 섞인 회색 금지). [theme] image_outline (v1.6.3)
+static void ImageOutline(App &a, SDL_Rect d) {
+    int m = gTheme.layout.imgOutline;
+    if (!m || d.w < 3 || d.h < 3) return;
+    Uint8 v = m == 1 ? 0 : 255;
+    SDL_SetRenderDrawBlendMode(a.r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(a.r, v, v, v, (Uint8)(26 * gAlpha / 255));
+    SDL_RenderDrawRect(a.r, &d);
+}
+
+// 칸 그림자 그림 (better-ui: 테두리 대신 겹친 투명 그림자). lifted = 선택 칸 (더 높이)
+// 그림은 칸(w x h)보다 pad 만큼 사방으로 큼. 모양 안쪽은 비워 반투명 카드 뒤가 어두워지지 않게 함
+struct ShadowLayer { float y, blur, a; };
+static std::map<std::string, SDL_Texture *> gShadowTex;
+static SDL_Texture *ShadowTex(App &a, int w, int h, int r, bool lifted, int &pad) {
+    static const ShadowLayer kRest[2] = {{2, 4, 0.08f}, {8, 20, 0.12f}};
+    static const ShadowLayer kLift[2] = {{4, 8, 0.10f}, {16, 32, 0.16f}};
+    const ShadowLayer *L = lifted ? kLift : kRest;
+    pad = (int)(L[1].blur + L[1].y) + 2;
+    std::string key = std::to_string(w) + "x" + std::to_string(h) + "r" + std::to_string(r) + (lifted ? "L" : "R");
+    auto it = gShadowTex.find(key);
+    if (it != gShadowTex.end()) return it->second;
+    int W2 = w + pad * 2, H2 = h + pad * 2;
+    if (W2 > 2048 || H2 > 2048) return nullptr;
+    r = std::min(r, std::min(w, h) / 2);
+    auto inside = [&](float x, float y, float ox, float oy) {  // 둥근 네모(칸 자리 + ox,oy 옮김) 안인지
+        float lx = x - pad - ox, ly = y - pad - oy;
+        if (lx < 0 || ly < 0 || lx >= w || ly >= h) return 0.0f;
+        float cx = std::min(std::max(lx, (float)r), (float)(w - r)), cy = std::min(std::max(ly, (float)r), (float)(h - r));
+        float dx = lx - cx, dy = ly - cy;
+        return dx * dx + dy * dy <= (float)r * r ? 1.0f : 0.0f;
+    };
+    std::vector<float> acc(W2 * H2, 0.0f), m(W2 * H2), tmp(W2 * H2);
+    for (int li = 0; li < 2; li++) {
+        for (int y = 0; y < H2; y++)
+            for (int x = 0; x < W2; x++) m[y * W2 + x] = inside(x + 0.5f, y + 0.5f, 0, L[li].y);
+        int br = std::max(1, (int)(L[li].blur / 3));  // 상자 흐림 3번 ≈ 가우스 (CSS blur 값 기준)
+        for (int pass = 0; pass < 3; pass++) {
+            for (int y = 0; y < H2; y++) {
+                float sum = 0;
+                for (int x = -br; x <= br; x++) sum += m[y * W2 + std::min(std::max(x, 0), W2 - 1)];
+                for (int x = 0; x < W2; x++) {
+                    tmp[y * W2 + x] = sum / (2 * br + 1);
+                    sum += m[y * W2 + std::min(x + br + 1, W2 - 1)] - m[y * W2 + std::max(x - br, 0)];
+                }
+            }
+            for (int x = 0; x < W2; x++) {
+                float sum = 0;
+                for (int y = -br; y <= br; y++) sum += tmp[std::min(std::max(y, 0), H2 - 1) * W2 + x];
+                for (int y = 0; y < H2; y++) {
+                    m[y * W2 + x] = sum / (2 * br + 1);
+                    sum += tmp[std::min(y + br + 1, H2 - 1) * W2 + x] - tmp[std::max(y - br, 0) * W2 + x];
+                }
+            }
+        }
+        for (int i = 0; i < W2 * H2; i++) acc[i] = 1 - (1 - acc[i]) * (1 - m[i] * L[li].a);
+    }
+    std::vector<Uint32> px(W2 * H2);
+    for (int y = 0; y < H2; y++)
+        for (int x = 0; x < W2; x++) {
+            float al = acc[y * W2 + x] * (1 - inside(x + 0.5f, y + 0.5f, 0, 0));
+            px[y * W2 + x] = (Uint32)std::min(255.0f, al * 255 + 0.5f) << 24;  // ARGB 검정
+        }
+    SDL_Texture *t = SDL_CreateTexture(a.r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, W2, H2);
+    if (t) {
+        SDL_UpdateTexture(t, nullptr, px.data(), W2 * 4);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    }
+    gShadowTex[key] = t;
+    return t;
 }
 
 static void DrawFit(App &a, SDL_Texture *t, int x, int y, int w, int h, int fit, int align = 1, int valign = 1) {
@@ -2520,18 +2599,37 @@ static void DrawCellChildren(App &a, const Elem &e, const DrawCtx &c, int idx, i
 // 목록 움직임 상태 (화면.요소 마다): 스크롤 위치·선택 위치를 시간에 따라 부드럽게
 struct ListAnim {
     int sel = -1, prev = -1;
+    float vPos = 0, vSel = 0;  // spring 속도
     Uint32 at = 0, last = 0;
     float pos = 0, selPos = 0;
     bool init = false;
     int id = -2;
 };
 static std::map<std::string, ListAnim> gListAnim;
+// 움직임 곡선: 0 smooth / 1 spring (v1.6.3)
+static int EaseOf(const Elem &e) { return e.ease >= 0 ? e.ease : gTheme.layout.ease; }
+// spring: 감쇠 진동 (감쇠비 0.55 → 목표를 약 10% 지나쳤다 돌아옴), ms 안에 거의 멈춤
+static float SpringStep(float cur, float &vel, float target, float dt, int ms) {
+    if (ms <= 0) { vel = 0; return target; }
+    const float zeta = 0.55f;
+    float w = 4.0f / (zeta * (ms / 1000.0f));  // 고유 진동수 (정착 시간 ≈ ms)
+    float left = std::min(dt, 100.0f) / 1000.0f;
+    while (left > 0) {  // 큰 프레임 간격에서도 안정되게 4 ms 씩
+        float h = std::min(left, 0.004f);
+        float acc = -2 * zeta * w * vel - w * w * (cur - target);
+        vel += acc * h;
+        cur += vel * h;
+        left -= h;
+    }
+    if (fabsf(target - cur) < 0.002f && fabsf(vel) < 0.01f) { vel = 0; return target; }
+    return cur;
+}
 static int AnimMs(const Elem &e) {
     if (!AnimOn()) return 0;
     return e.animMs >= 0 ? e.animMs : gTheme.layout.animMs;
 }
 // id: 목록이 바뀌면(다른 카테고리·보기) 움직임 없이 새로 시작
-static ListAnim &AnimFor(const std::string &key, int id, int sel, float target, int ms) {
+static ListAnim &AnimFor(const std::string &key, int id, int sel, float target, int ms, int ease = 0) {
     ListAnim &st = gListAnim[key];
     Uint32 now = SDL_GetTicks();
     if (!st.init || st.id != id) {
@@ -2552,8 +2650,13 @@ static ListAnim &AnimFor(const std::string &key, int id, int sel, float target, 
     }
     float dt = (float)(now - st.last);
     st.last = now;
-    st.pos = Approach(st.pos, target, dt, ms);
-    st.selPos = Approach(st.selPos, (float)sel, dt, ms);
+    if (ease == 1) {
+        st.pos = SpringStep(st.pos, st.vPos, target, dt, ms);
+        st.selPos = SpringStep(st.selPos, st.vSel, (float)sel, dt, ms);
+    } else {
+        st.pos = Approach(st.pos, target, dt, ms);
+        st.selPos = Approach(st.selPos, (float)sel, dt, ms);
+    }
     return st;
 }
 
@@ -2563,6 +2666,15 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
     int n = c.games ? (c.col ? (int)c.col->games.size() : 0) : (int)a.cols.size();
     int top = c.games ? a.top : a.catTop, sel = c.games ? a.sel : a.catSel;
     SDL_Color colN = LC(e.color), colS = LC(e.selColor);
+    if (gTheme.layout.contrast) {  // 글자가 아는 바탕색(선택 막대·칸 바탕색) 위에서 읽히게 (v1.6.3, [theme] contrast = off 로 끔)
+        if (e.style == 0) {
+            SDL_Color sb = LC(e.selection);
+            if (e.selector.empty() && sb.a >= 160) colS = ReadableOn(colS, sb);
+        } else if (e.hasCardColor) {
+            SDL_Color cb = LC(e.cardColor);
+            if (cb.a >= 160) { colN = ReadableOn(colN, cb); colS = ReadableOn(colS, cb); }
+        }
+    }
     int ms = AnimMs(e);
     std::string akey = (c.games ? "g." : "c.") + e.name;
     int listId = c.games ? a.col * 4 + a.view : -1;
@@ -2570,7 +2682,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         return c.games && ((!c.col->virt && gFavSet.count(c.col->games[idx].file)) || c.col->shortName == "hbfav");
     };
     if (e.style == 0) {
-        ListAnim &st = AnimFor(akey, listId, sel, (float)top, ms);
+        ListAnim &st = AnimFor(akey, listId, sel, (float)top, ms, EaseOf(e));
         float view = st.pos;
         bool frac = fabsf(view - roundf(view)) > 0.001f;
         if (frac) {
@@ -2682,6 +2794,15 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         int oldAlpha = gAlpha;
         gAlpha = gAlpha * alpha / 255;
         auto px = [&](int v) { return (int)(v * sc); };
+        if (e.shadow) {
+            int bw = std::max(1, cw - e.shadowInX * 2), bh = std::max(1, ch - e.shadowInY * 2), pad = 0;
+            if (SDL_Texture *st = ShadowTex(a, bw, bh, e.shadowRadius, s, pad)) {
+                float f = rc.w / (float)cw;
+                SDL_Rect d = {rc.x + (int)((e.shadowInX - pad) * f), rc.y + (int)((e.shadowInY - pad) * f), (int)((bw + pad * 2) * f), (int)((bh + pad * 2) * f)};
+                SDL_SetTextureAlphaMod(st, (Uint8)gAlpha);
+                SDL_RenderCopy(a.r, st, nullptr, &d);
+            }
+        }
         if (s && e.selector.empty()) Fill(a, rc.x - 4, rc.y - 4, rc.w + 8, rc.h + 8, LC(e.selection));
         if (e.hasCardColor) Fill(a, rc.x, rc.y, rc.w, rc.h, LC(e.cardColor));
         if (!e.card.empty())
@@ -2696,7 +2817,10 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         SDL_Rect in = {rc.x + px(e.pad[0]), rc.y + px(e.pad[1]), rc.w - px(e.pad[0] + e.pad[2]), rc.h - px(e.pad[1] + e.pad[3])};
         int lh = e.label == 1 ? px(e.labelH) : 0;
         SDL_Texture *t = path.empty() ? nullptr : Thumb(a, path, carousel ? tw : iw, carousel ? th : ih, false, false);
-        if (t && in.w > 0 && in.h - lh > 0) DrawFit(a, t, in.x, in.y, in.w, in.h - lh, 0);
+        if (t && in.w > 0 && in.h - lh > 0) {
+            DrawFit(a, t, in.x, in.y, in.w, in.h - lh, 0);
+            if (kind == "boxart" || kind == "screenshot") ImageOutline(a, gLastFit);
+        }
         if (e.label == 1 || (e.label == 0 && path.empty())) {
             int fs = carousel ? std::max(6, (int)(e.size * sc)) : e.size;
             if (TTF_Font *f = FontFor(e.bold, fs, name)) {
@@ -2753,7 +2877,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             target = first + (V - 1) / 2.0f;
             if (n < V) target = (n - 1) / 2.0f;  // 칸이 모자라면 가운데 정렬
         }
-        ListAnim &st = AnimFor(akey, listId, sel, target, ms);
+        ListAnim &st = AnimFor(akey, listId, sel, target, ms, EaseOf(e));
         float pos = st.pos, half = e.visibleItems / 2.0f;
         if (align) half = ((R - L) / 2.0f + bigW) / spacing;
         float focus = edgeMode ? st.selPos : pos;  // 확대·흐림 기준
@@ -2838,7 +2962,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             posOf[akey] = {listId, p};
             target = p;
         }
-        ListAnim &st = AnimFor(akey, listId, sel, target, ms);
+        ListAnim &st = AnimFor(akey, listId, sel, target, ms, EaseOf(e));
         float vr = st.pos;
         float tsel = ms > 0 ? Ease((SDL_GetTicks() - st.at) / (float)ms) : 1.0f;
         auto scaleOf = [&](int idx) {
@@ -2899,7 +3023,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         for (int idx = start - 1; idx >= std::max(0, start - cols * 2) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, false, false);
         return;
     }
-    ListAnim &st = AnimFor(akey, listId, sel, (float)(top / std::max(1, cols)), ms);
+    ListAnim &st = AnimFor(akey, listId, sel, (float)(top / std::max(1, cols)), ms, EaseOf(e));
     float vrow = st.pos;
     bool frac = fabsf(vrow - roundf(vrow)) > 0.001f;
     float tsel = ms > 0 ? Ease((SDL_GetTicks() - st.at) / (float)ms) : 1.0f;
@@ -2975,7 +3099,7 @@ static void DrawElemMedia(App &a, const Elem &e, const DrawCtx &c) {
     if (!shotPath.empty()) {
         SDL_Texture *shot = img(shotPath);
         SDL_Rect area = {e.x, e.y, e.w, e.h};
-        if (shot) area = DrawImage(a, shot, e.x, e.y, e.w, e.h);
+        if (shot) { area = DrawImage(a, shot, e.x, e.y, e.w, e.h); ImageOutline(a, area); }
         else if (MediaPlaceholder()) Fill(a, e.x, e.y, e.w, e.h, {44, 44, 56, 255});
         SDL_Texture *box = e.overlay && g.boxart != shotPath ? img(g.boxart) : nullptr;
         if (box) {
@@ -2986,10 +3110,11 @@ static void DrawElemMedia(App &a, const Elem &e, const DrawCtx &c) {
             SDL_Rect d = {area.x + area.w - dw - 8, area.y + area.h - dh - 8, dw, dh};
             Fill(a, d.x - 3, d.y - 3, dw + 6, dh + 6, {0, 0, 0, 160});
             SDL_RenderCopy(a.r, box, nullptr, &d);
+            ImageOutline(a, d);
         }
     } else {
         SDL_Texture *box = img(g.boxart);
-        if (box) DrawImage(a, box, e.x, e.y, e.w, e.h);
+        if (box) ImageOutline(a, DrawImage(a, box, e.x, e.y, e.w, e.h));
         else if (MediaPlaceholder()) Fill(a, e.x, e.y, e.w, e.h, {44, 44, 56, 255});
     }
 }
@@ -3777,6 +3902,17 @@ static void RenderFrame(App &a, SDL_Texture *out) {
             SDL_SetTextureAlphaMod(gTrCur, (Uint8)(255 * k));
             SDL_RenderCopy(a.r, gTrCur, nullptr, nullptr);
             SDL_SetTextureAlphaMod(gTrCur, 255);
+        } else if (l.transition == 3) {
+            // rise (better-motion): 새 화면이 8px 옮겨 오며 나타남(감속), 지난 화면은 더 짧게(60%) 사라짐
+            int dy = (int)lroundf(gTrDir * 8 * (1 - k));
+            float kx = Ease(std::min(1.0f, t / 0.6f));
+            SDL_RenderCopy(a.r, gTrCur, nullptr, nullptr);
+            SDL_Rect cr = {0, dy, W, H};
+            SDL_RenderCopy(a.r, gTrCur, nullptr, &cr);
+            SDL_SetTextureBlendMode(gTrPrev, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaMod(gTrPrev, (Uint8)(255 * (1 - kx)));
+            SDL_RenderCopy(a.r, gTrPrev, nullptr, nullptr);
+            SDL_SetTextureAlphaMod(gTrPrev, 255);
         } else {
             int off = (int)(W * k);
             SDL_Rect pr = {-gTrDir * off, 0, W, H}, cr = {gTrDir * (W - off), 0, W, H};
@@ -3898,7 +4034,7 @@ static bool ChainLoad(App &a, std::string nro, const std::vector<std::string> &a
     std::string argv = "\"" + nro + "\"";
     for (const auto &s : args) argv += " \"" + s + "\"";
     if (R_FAILED(envSetNextLoad(nro.c_str(), argv.c_str()))) {
-        a.message = T("실행 예약 실패");
+        a.message = T("실행을 예약하지 못했습니다 · 런처를 다시 시작한 뒤 실행하세요");
         a.messageUntil = SDL_GetTicks() + 3000;
         return false;
     }
@@ -3991,7 +4127,7 @@ static bool LaunchGame(App &a) {
     if (g.launch == kLaunchNro) return LaunchNro(a, g);
     std::string nro, args;
     if (!BuildLaunch(g, nro, args)) {
-        a.message = T("실행 설정(launch)이 없습니다");
+        a.message = T("이 게임을 실행할 프로그램이 정해지지 않았습니다 · 옵션의 «에뮬레이터 지정» 에서 고르세요");
         a.messageUntil = SDL_GetTicks() + 2500;
         LogLaunch(a, g, nro, T("실패: 실행 설정 없음 (") + g.launch + ")");
         return false;
@@ -4613,7 +4749,7 @@ int main(int argc, char **argv) {
         } else if (m.act == MenuAct::HbFav) {
             a.hbList = ScanHomebrew(gHome + "/cache", gSelfNro).games;
             if (a.hbList.empty()) {
-                a.message = T("SD 의 /switch 에서 nro 를 찾지 못했습니다");
+                a.message = T("SD 의 /switch 에 nro 가 없습니다 · 실행할 nro 를 /switch 아래에 넣으세요");
                 a.messageColor = {60, 70, 120, 240};
                 a.messageUntil = SDL_GetTicks() + 3500;
             } else {
@@ -4943,7 +5079,7 @@ int main(int argc, char **argv) {
                     if (ChainLoad(a, m.nro, {})) running = false;
                     return;
                 }
-            a.message = T("홈브루 메뉴(sphaira / nx-hbmenu 등)를 찾을 수 없습니다");
+            a.message = T("홈브루 메뉴(sphaira / nx-hbmenu 등)가 없습니다 · SD 의 /switch 에 넣은 뒤 다시 여세요");
             a.messageColor = {120, 40, 40, 240};
             a.messageUntil = SDL_GetTicks() + 3000;
             return;
