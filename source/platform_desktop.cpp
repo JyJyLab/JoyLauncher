@@ -118,6 +118,7 @@ void RequestStorageAccess() {
     printf("REQUEST storage access\n");
     gStorageAsked = true;
 }
+std::string InstallApk(const std::string &apkPath) { fprintf(stderr, "[install] %s\n", apkPath.c_str()); return ""; }
 std::string PrivateDir() { return Env("JOY_PRIVATE", "/tmp"); }
 std::string InternalDataRoot() { return "/data/user/0"; }
 

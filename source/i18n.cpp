@@ -15,6 +15,15 @@ Lang gLang = Lang::Ko;
 
 // { 한국어, English }
 const char *const kTable[][2] = {
+    // v1.6.3: 앱에서 업데이트 받아 설치
+    {"[A] 로 바로 받아 설치합니다 (설정·테마는 그대로)", "[A] downloads and installs it (settings and themes are kept)"},
+    {"처음 한 번은 «출처를 알 수 없는 앱 설치» 허용 화면이 열립니다 · 허용 후 다시 [A]", "The first time, the «Install unknown apps» setting opens · allow it, then press [A] again"},
+    {"안 되면 [X] 로 브라우저에서 JoyLauncher.apk 를 받아 직접 설치하세요", "If that fails, press [X] to get JoyLauncher.apk in the browser and install it yourself"},
+    {"[A] 받아서 설치   [X] 브라우저로 열기   [B] 닫기", "[A] Download & install   [X] Open in browser   [B] Close"},
+    {"v%s 내려받는 중  %.1f / %.1f MB", "Downloading v%s  %.1f / %.1f MB"},
+    {"설정에서 «이 출처 허용» 을 켠 뒤 돌아와 [A] 를 다시 누르세요", "Turn on «Allow from this source» in Settings, come back and press [A] again"},
+    {"설치 화면을 열지 못했습니다: ", "Could not open the installer: "},
+    {" · [X] 로 브라우저에서 받으세요", " · press [X] to download it in the browser"},
     // 옵션 창·메뉴
     {"%s 로 되돌렸습니다", "Restored %s"},
     {"게임 목록 새로 고침 (롬·그림·영상을 넣거나 뺐을 때)", "Refresh game list (after adding or removing ROMs, images, videos)"},

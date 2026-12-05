@@ -386,9 +386,26 @@ bool FetchLatestRelease(UpdateInfo &info, std::string &err) {
         }
     }
     if (info.url.empty()) { err = Fmt(T("릴리스에 %s 가 없습니다"), kAssetName); return false; }
-    (void)shaUrl;  // 앱이 받지 않으므로 검증값은 읽지 않음
+    if (info.sha256.empty() && !shaUrl.empty()) {  // 릴리스 자산의 digest 가 없으면 JoyLauncher.apk.sha256 파일에서
+        std::string body, e;
+        if (HttpGet(shaUrl, body, e) && body.size() >= 64) {
+            info.sha256 = body.substr(0, 64);
+            for (auto &ch : info.sha256) ch = (char)tolower((unsigned char)ch);
+        }
+    }
     info.page = ReleasePageUrl(info.version);
     return true;
+}
+
+bool DownloadUpdateApk(const UpdateInfo &info, const std::string &path, std::string &err,
+                       const std::function<bool(long long, long long)> &progress) {
+    Asset a;
+    a.name = kAssetName;
+    a.url = info.url;
+    a.sha256 = info.sha256;
+    a.size = info.size;
+    if (a.url.empty()) { err = Fmt(T("릴리스에 %s 가 없습니다"), kAssetName); return false; }
+    return DownloadVerified(a, path, err, progress);
 }
 
 std::string ReleasePageUrl(const std::string &version) {

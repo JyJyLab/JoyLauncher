@@ -25,6 +25,10 @@ bool FetchLatestRelease(UpdateInfo &info, std::string &err);
 // 앱이 apk 를 받아 설치하지 않는다 (다른 앱 설치 권한 문제) — 사용자가 브라우저로 받아 직접 설치
 std::string ReleasePageUrl(const std::string &version);
 
+// 새 버전 apk 를 path 로 받고 크기·SHA-256 확인 (v1.6.3: 앱에서 바로 받아 설치 화면 열기)
+bool DownloadUpdateApk(const UpdateInfo &info, const std::string &path, std::string &err,
+                       const std::function<bool(long long, long long)> &progress);
+
 // zip 안의 prefix 폴더 아래 파일을 dest 에 푼다 (테마 내려받기의 풀기 단계, 데스크톱 시험용으로 공개)
 bool ExtractThemeZip(const std::string &zip, const std::string &prefix, const std::string &dest, int &files, std::string &err);
 

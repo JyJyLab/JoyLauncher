@@ -76,6 +76,9 @@ bool HttpDownload(const std::string &url, const std::string &path, std::string &
 // 진행 중인 통신을 끊음 (종료할 때)
 void HttpAbort(bool on);
 
+// 받은 업데이트 apk 의 설치 화면 열기. 반환 "" = 열림, "perm" = 설치 허용 설정 화면을 엶(허용 후 다시), 그 밖 = 오류 (v1.6.3)
+std::string InstallApk(const std::string &apkPath);
+
 // 런처 끝내기 (안드로이드: 액티비티 닫기)
 void Finish();
 

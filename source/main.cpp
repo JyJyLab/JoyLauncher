@@ -3488,7 +3488,7 @@ static void RenderRootPick(App &a) {
     DrawText(a, a.fInfo, PadHint(hint), W / 2, by + bh - 40, m.dim, bw - 40, 1);
 }
 
-// 업데이트 창: 앱이 apk 를 받아 설치하지 않는다 (다른 앱 설치 권한 문제) → 릴리스 페이지를 알려 주고 브라우저로 연다
+// 업데이트 창: 새 버전이면 [A] 로 apk 를 받아 설치 화면을 연다 (v1.6.3, 처음엔 설치 허용 설정), [X] 는 브라우저로 릴리스 페이지
 static void RenderUpdateLink(App &a) {
     MenuStyle m = Menu();
     int bw = PopW(960), bh = 350, bx = (W - bw) / 2, by = (H - bh) / 2;
@@ -3503,11 +3503,17 @@ static void RenderUpdateLink(App &a) {
     DrawText(a, a.fInfo, T("내려받는 곳 (브라우저 주소)"), W / 2, by + 112, m.dim, bw - 60, 1);
     std::string url = ReleasePageUrl(newer ? gUpdate.version : std::string());
     DrawText(a, a.fList, url, W / 2, by + 146, m.text, bw - 60, 1, 0, 0, kScrollMsg);
-    DrawText(a, a.fInfo, T("페이지의 JoyLauncher.apk 를 받아 직접 설치하세요"), W / 2, by + 196, m.text, bw - 60, 1, 0, 0, kScrollMsg);
-    DrawText(a, a.fInfo, T("덮어 설치하면 /JoyLauncher 의 설정·테마는 그대로입니다"), W / 2, by + 228, m.text, bw - 60, 1, 0, 0, kScrollMsg);
-    DrawText(a, a.fInfo, T("처음이면 브라우저(또는 파일 앱)에 '출처를 알 수 없는 앱 설치' 허용이 필요할 수 있습니다"), W / 2, by + 266, m.dim, bw - 60, 1, 0, 0,
-             kScrollMsg);
-    DrawText(a, a.fInfo, PadHint(T("[A] 브라우저로 열기   [B] 닫기")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
+    if (newer) {
+        DrawText(a, a.fInfo, T("[A] 로 바로 받아 설치합니다 (설정·테마는 그대로)"), W / 2, by + 196, m.text, bw - 60, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, T("처음 한 번은 «출처를 알 수 없는 앱 설치» 허용 화면이 열립니다 · 허용 후 다시 [A]"), W / 2, by + 228, m.text, bw - 60, 1, 0, 0,
+                 kScrollMsg);
+        DrawText(a, a.fInfo, T("안 되면 [X] 로 브라우저에서 JoyLauncher.apk 를 받아 직접 설치하세요"), W / 2, by + 266, m.dim, bw - 60, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, PadHint(T("[A] 받아서 설치   [X] 브라우저로 열기   [B] 닫기")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
+    } else {
+        DrawText(a, a.fInfo, T("페이지의 JoyLauncher.apk 를 받아 직접 설치하세요"), W / 2, by + 196, m.text, bw - 60, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, T("덮어 설치하면 /JoyLauncher 의 설정·테마는 그대로입니다"), W / 2, by + 228, m.text, bw - 60, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, PadHint(T("[A] 브라우저로 열기   [B] 닫기")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
+    }
 }
 
 static void Render(App &a);
@@ -4878,6 +4884,24 @@ int main(int argc, char **argv) {
         a.optPick = false;
         a.updLink = true;
     };
+    // 업데이트 창 [A] (새 버전): apk 를 앱 전용 폴더에 받아 검증 → 설치 화면 (v1.6.3).
+    // 처음에는 «출처를 알 수 없는 앱 설치» 허용 설정 화면이 열림 → 허용 뒤 돌아와 다시 [A]
+    auto runInstall = [&]() {
+        std::string path = plat::PrivateDir() + "/JoyLauncher-update.apk", err;
+        auto progress = [&](long long got, long long total) {
+            double part = total > 0 ? (double)got / total : 0.0;
+            return drawProgress(Fmt(T("v%s 내려받는 중  %.1f / %.1f MB"), gUpdate.version.c_str(), got / 1048576.0, total / 1048576.0), part);
+        };
+        progress(0, gUpdate.size);
+        if (!DownloadUpdateApk(gUpdate, path, err, progress)) {
+            Notice(a, err, kMsgRed, 5000);
+            return;
+        }
+        std::string r = plat::InstallApk(path);
+        if (r == "perm") Notice(a, T("설정에서 «이 출처 허용» 을 켠 뒤 돌아와 [A] 를 다시 누르세요"), kMsgRed, 7000);
+        else if (!r.empty()) Notice(a, std::string(T("설치 화면을 열지 못했습니다: ")) + r + T(" · [X] 로 브라우저에서 받으세요"), kMsgRed, 6000);
+        else a.updLink = false;
+    };
     // 테마 선택 창의 "기본 테마 n종 내려받기": 최신 릴리스에서 팩마다 받아 /JoyLauncher/themes/<팩 폴더> 에 풀기
     // 테마 선택 창의 "기본 테마 n종 내려받기": 최신 릴리스(스위치판과 같은 테마)에서 팩마다 받아 /JoyLauncher/themes/<팩 폴더> 에 풀기.
     // 받지 못하면 (인터넷 없음 등) APK 에 든 같은 테마를 푼다
@@ -5111,12 +5135,17 @@ int main(int argc, char **argv) {
             if (b == 0 || b == 1) a.exitAsk = false;
             return;
         }
-        if (a.updLink) {  // A: 브라우저로 릴리스 페이지, B: 닫기
-            if (b == 0) {
+        if (a.updLink) {  // 새 버전: A 받아서 설치 · X 브라우저 · B 닫기 / 그 밖: A 브라우저 · B 닫기
+            bool newer = gUpdateFound && !gUpdate.version.empty() && !gUpdate.url.empty();
+            if (newer && b == 0) {
+                runInstall();
+                return;
+            }
+            if (b == 0 || (newer && b == 2)) {
                 std::string url = ReleasePageUrl(gUpdateFound ? gUpdate.version : std::string());
                 if (gDemo || SDL_OpenURL(url.c_str()) != 0) Notice(a, T("브라우저를 열지 못했습니다. 주소를 직접 입력하세요"), kMsgRed, 4500);
             }
-            if (b == 0 || b == 1) a.updLink = false;
+            if (b == 0 || b == 1 || (newer && b == 2)) a.updLink = false;
             return;
         }
         if (a.folderPicking) return;  // 파일 관리자에서 고르는 중 (결과는 주 반복에서 받음)

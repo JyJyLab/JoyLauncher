@@ -181,6 +181,7 @@ void Init() {
         {"utf8", "([B)Ljava/lang/String;"},
         {"primaryStorage", "()Ljava/lang/String;"},
         {"storageVolumes", "()[Ljava/lang/String;"},
+        {"installApk", "(Ljava/lang/String;)Ljava/lang/String;"},
         {"hasStorageAccess", "()Z"},
         {"requestStorageAccess", "()V"},
         {"internalDataRoot", "()Ljava/lang/String;"},
@@ -235,6 +236,17 @@ std::vector<Volume> Volumes() {
         out.push_back(v);
     }
     return out;
+}
+
+std::string InstallApk(const std::string &apkPath) {
+    JNIEnv *env = Env();
+    jmethodID m = Method(env, "installApk", "(Ljava/lang/String;)Ljava/lang/String;");
+    if (!m) return "installApk";
+    jstring p = J(env, apkPath);
+    jstring r = (jstring)env->CallStaticObjectMethod(gCls, m, p);
+    env->DeleteLocalRef(p);
+    if (Failed(env)) return "java exception";
+    return Str(env, r);
 }
 
 bool HasStorageAccess() {

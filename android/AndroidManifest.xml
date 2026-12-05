@@ -12,6 +12,8 @@
 
     <!-- 테마 내려받기·업데이트 확인, PC 에서 테마 받기(FTP) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 런처 업데이트: 받은 apk 의 설치 화면 열기 (v1.6.3, 처음 한 번 «이 출처 허용» 필요) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 롬 폴더 읽기 + 저장소 루트의 JoyLauncher 폴더(설정·테마). 안드로이드 11 이상은 "모든 파일 접근" -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />

@@ -44,6 +44,25 @@ import java.util.Locale;
 public class JoyActivity extends SDLActivity {
     private static final String TAG = "JoyLauncher";
     private static JoyActivity self;
+
+    // 런처 업데이트 apk 설치 화면 열기 (v1.6.3). 반환: "" = 설치 화면 열림, "perm" = «출처를 알 수 없는 앱» 허용 설정 화면을 엶, 그 밖 = 오류
+    public static String installApk(String path) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !self.getPackageManager().canRequestPackageInstalls()) {
+                Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + self.getPackageName()));
+                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                self.startActivity(s);
+                return "perm";
+            }
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(JoyFileProvider.uriFor(new File(path)), "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            self.startActivity(i);
+            return "";
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName() + (t.getMessage() != null ? ": " + t.getMessage() : "");
+        }
+    }
     private static volatile boolean httpAbort = false;
 
     // 받는 동안 C++ 쪽 진행 표시 (false = 취소)
