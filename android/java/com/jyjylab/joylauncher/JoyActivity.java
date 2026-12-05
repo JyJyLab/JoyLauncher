@@ -643,6 +643,8 @@ public class JoyActivity extends SDLActivity {
 
     static native void nativeVideoState(int token, int state, int audio);
 
+    static native void nativeVideoColor(int token, int standard, int range);
+
     static native void nativeVideoYuv(int token, ByteBuffer y, ByteBuffer u, ByteBuffer v, int yStride, int uvStride, int uvPixelStride,
                                       int left, int top, int w, int h);
 

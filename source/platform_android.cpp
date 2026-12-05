@@ -124,6 +124,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_jyjylab_joylauncher_JoyActivity_nativ
     VideoSinkState((int)token, (int)state, audio != 0);
 }
 
+// 디코더가 알려 준 색 정보 (MediaFormat KEY_COLOR_STANDARD / KEY_COLOR_RANGE, 0 = 모름)
+extern "C" JNIEXPORT void JNICALL Java_com_jyjylab_joylauncher_JoyActivity_nativeVideoColor(JNIEnv *, jclass, jint token, jint standard, jint range) {
+    VideoSinkColor((int)token, (int)standard, (int)range);
+}
+
 // ImageReader 의 YUV_420_888 그림. 판마다 버퍼가 따로 오고, 보이는 부분(left, top, w, h)만 쓴다
 extern "C" JNIEXPORT void JNICALL Java_com_jyjylab_joylauncher_JoyActivity_nativeVideoYuv(JNIEnv *env, jclass, jint token, jobject yb, jobject ub,
                                                                                          jobject vb, jint yStride, jint uvStride, jint uvPix,

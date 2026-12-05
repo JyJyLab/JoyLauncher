@@ -2465,7 +2465,8 @@ static void DrawElemImage(App &a, const Elem &e, const DrawCtx &c) {
         if (al < 255) SDL_SetTextureAlphaMod(x, 255);
         if (e.hasTint) SDL_SetTextureColorMod(x, 255, 255, 255);
     };
-    if (t) put(t, vid ? 1.0f - vk : 1.0f);
+    // 겹쳐 바뀔 때 아래 사진은 불투명 그대로 (둘 다 반투명이면 테마 배경색이 비쳐 영상이 뿌옇게 보임)
+    if (t) put(t, 1.0f);
     if (vid) put(vid, vk);
     if (e.dim > 0) Fill(a, e.x, e.y, e.w, e.h, {0, 0, 0, (Uint8)e.dim});
 }
@@ -3083,7 +3084,7 @@ static void DrawElemMedia(App &a, const Elem &e, const DrawCtx &c) {
     float vk = 1.0f;
     bool videoFirst = false;
     SDL_Texture *vid = GameVideo(a, &g, vk, videoFirst);
-    float under = vid ? 1.0f - vk : 1.0f;
+    float under = 1.0f;  // 아래 사진은 불투명 그대로 두고 영상만 겹쳐 나타나게 (반투명끼리 겹치면 배경색이 비침)
     if (!shotPath.empty() || vid || videoFirst) {
         SDL_Rect area = {e.x, e.y, e.w, e.h};
         if (under > 0.0f) {
@@ -3718,8 +3719,13 @@ static void RenderFrame(App &a, SDL_Texture *out) {
         return;
     }
     if (!gTrCur) {
-        gTrCur = SDL_CreateTexture(a.r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ToPx(W), ToPx(H));
-        gTrPrev = SDL_CreateTexture(a.r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ToPx(W), ToPx(H));
+        // GLES2 에서 ARGB8888 렌더 대상에 YUV 영상을 그리면 빨강·파랑이 뒤바뀜 (SDL 2 의 YUV 셰이더는 대상 형식 바꿈을 모름)
+        // → GLES 는 기본 형식(ABGR8888 = 메모리 RGBA)으로
+        SDL_RendererInfo ri;
+        Uint32 tf = SDL_PIXELFORMAT_ARGB8888;
+        if (SDL_GetRendererInfo(a.r, &ri) == 0 && ri.name && strcmp(ri.name, "opengles2") == 0) tf = SDL_PIXELFORMAT_ABGR8888;
+        gTrCur = SDL_CreateTexture(a.r, tf, SDL_TEXTUREACCESS_TARGET, ToPx(W), ToPx(H));
+        gTrPrev = SDL_CreateTexture(a.r, tf, SDL_TEXTUREACCESS_TARGET, ToPx(W), ToPx(H));
         if (!gTrCur || !gTrPrev) {  // 렌더 대상 그림을 못 만들면 전환 없이
             gTheme.layout.transition = 0;
             SDL_SetRenderTarget(a.r, out);

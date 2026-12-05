@@ -98,6 +98,7 @@ final class JoyVideo {
                 codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME));
                 codec.configure(fmt, null, null, 0);  // Surface 없음: 출력은 CPU 메모리
                 codec.start();
+                sendColor(fmt);
                 if (sound && hasAudio && !quit) audio = openAudio();
                 JoyActivity.nativeVideoState(token, 2, audio != null ? 1 : 0);
                 play(ex, codec, audio);
@@ -176,6 +177,10 @@ final class JoyVideo {
                     }
                 }
                 int out = codec.dequeueOutputBuffer(info, 5000);
+                if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    sendColor(codec.getOutputFormat());
+                    continue;
+                }
                 if (out < 0) continue;  // 아직 없음 / 형식 바뀜 (Image 가 크기·형식을 알려 줌)
                 boolean eos = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                 if (info.size > 0 || !eos) {
@@ -211,6 +216,18 @@ final class JoyVideo {
                     startMs = -1;
                 }
             }
+        }
+
+        // 색 변환 공식(BT.601/709)·범위(제한/전체)를 그리는 쪽에 알림. 모르면 0
+        private void sendColor(MediaFormat f) {
+            int std = 0, range = 0;
+            try {
+                if (f.containsKey(MediaFormat.KEY_COLOR_STANDARD)) std = f.getInteger(MediaFormat.KEY_COLOR_STANDARD);
+                if (f.containsKey(MediaFormat.KEY_COLOR_RANGE)) range = f.getInteger(MediaFormat.KEY_COLOR_RANGE);
+            } catch (Throwable t) {
+                // 무시
+            }
+            if (std != 0 || range != 0) JoyActivity.nativeVideoColor(token, std, range);
         }
 
         private void deliver(MediaCodec codec, int index) {

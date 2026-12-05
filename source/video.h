@@ -26,5 +26,7 @@ void VideoSinkState(int token, int state, bool hasAudio);  // state: 2 = 재생 
 // YUV 4:2:0. 밝기 판 y(줄 간격 yStride), 색 판 u·v(줄 간격 uvStride, 점 간격 uvPixelStride: 1 = 따로, 2 = 번갈아)
 void VideoSinkYuv(int token, int w, int h, const unsigned char *y, int yStride, const unsigned char *u, const unsigned char *v,
                   int uvStride, int uvPixelStride);
+// 색 정보: standard 1 = BT.709, 2·4 = BT.601, 6 = BT.2020 / range 1 = 전체, 2 = 제한 (0 = 모름 → 해상도로 추정)
+void VideoSinkColor(int token, int standard, int range);
 // 한 점이 R G B X 4바이트인 그림 (YUV 로 읽을 수 없는 기기)
 void VideoSinkRgbx(int token, int w, int h, const unsigned char *p, int stride);

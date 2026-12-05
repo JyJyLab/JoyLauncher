@@ -25,7 +25,8 @@ Buf gBack, gReady, gFront;
 unsigned gReadySerial = 0, gFrontSerial = 0;
 
 std::atomic<int> gToken{0};       // 지금 재생 요청의 번호
-std::atomic<int> gState{0};       // 0 없음 / 1 준비 중 / 2 재생 중 / -1 실패
+std::atomic<int> gState{0};
+std::atomic<int> gColorStd{0}, gColorRange{0};  // 지금 영상의 색 정보 (0 = 모름)       // 0 없음 / 1 준비 중 / 2 재생 중 / -1 실패
 
 bool gOn = true, gSound = true;
 std::string gCur;                 // 재생을 요청한 영상 ("" = 없음)
@@ -66,6 +67,8 @@ void Open(const std::string &path) {
     gCur = path;
     gHasFrame = false;
     gState = 1;
+    gColorStd = 0;
+    gColorRange = 0;
     gOpenAt = SDL_GetTicks();
     plat::VideoOpen(path, gSound, ++gToken);
 }
@@ -81,6 +84,20 @@ void Upload(SDL_Renderer *r) {
     }
     SDL_UnlockMutex(gLock);
     const Buf &b = gFront;
+    // 색 변환 공식: 디코더가 알려 준 값 우선, 모르면 SDL 자동(세로 576 이하 BT.601, 넘으면 BT.709)
+    // 전체 범위는 SDL 에 BT.601(JPEG) 하나뿐이라 709 전체 범위는 709 제한으로 둠
+    {
+        int st = gColorStd.load(), rg = gColorRange.load();
+        SDL_YUV_CONVERSION_MODE m = SDL_YUV_CONVERSION_AUTOMATIC;
+        if (st == 1 || st == 6) m = SDL_YUV_CONVERSION_BT709;
+        else if (st == 2 || st == 4) m = rg == 1 ? SDL_YUV_CONVERSION_JPEG : SDL_YUV_CONVERSION_BT601;
+        else if (rg == 1) m = SDL_YUV_CONVERSION_JPEG;
+        if (SDL_GetYUVConversionMode() != m) {
+            SDL_SetYUVConversionMode(m);
+            if (gTex) { SDL_DestroyTexture(gTex); gTex = nullptr; }  // 그림을 새로 만들어 새 공식 적용
+            fresh = true;
+        }
+    }
     if (!fresh || b.token != gToken.load() || b.w <= 0 || b.h <= 0) return;
     if (!gTex || gTexR != r || gTexW != b.w || gTexH != b.h || gTexRgbx != b.rgbx) {
         if (gTex) SDL_DestroyTexture(gTex);
@@ -214,6 +231,12 @@ void VideoSinkYuv(int token, int w, int h, const unsigned char *y, int yStride, 
     }
     Publish();
     SDL_UnlockMutex(gWriteLock);
+}
+
+void VideoSinkColor(int token, int standard, int range) {
+    if (token != gToken.load()) return;
+    gColorStd = standard;
+    gColorRange = range;
 }
 
 void VideoSinkRgbx(int token, int w, int h, const unsigned char *p, int stride) {
