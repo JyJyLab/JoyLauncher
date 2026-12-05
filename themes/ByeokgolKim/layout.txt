@@ -2,6 +2,9 @@
 # 기종 카드 격자 + 목록 판. 설명: docs/테마_레이아웃.md
 
 [theme]
+requires = 1.6.3
+# better-ui·better-motion 적용 (v1.6.3): 튕김 없는 감속(smooth), 박스아트·화면 그림 둘레 1px 흰 10% 선 (어두운 게임 화면 판 위)
+image_outline = white
 font = fonts/regular.ttf
 font_bold = fonts/NotoSansKR-Bold.otf
 color.text = #000000
@@ -19,8 +22,9 @@ color.menu_select_text = #ffffff
 # ---------------------------------------------------------------- 카테고리 화면: 기종 카드 격자
 anim_ms = 197
 bg_fade_ms = 444
-transition = fade
-requires = 1.6.0
+# 화면 전환: 8px 올라오며 나타남(감속), 지난 화면은 더 짧게 사라짐
+transition = rise
+transition_ms = 300
 
 [categories.background]
 fallback = backgrounds/default.jpg
@@ -68,8 +72,10 @@ rect = 112,112,1056,520
 columns = 5
 rows = 2
 gap = 24,24
-card = ui/card.png
-card_grow = 6
+# 카드 둘레 검은 띠(ui/card.png) 대신 겹친 그림자로 높이 — 선택 칸은 더 높이 뜸
+shadow = on
+shadow_radius = 10
+shadow_inset = 5,9
 selector = ui/selector.png
 selector_grow = 3
 selected_scale = 1.06

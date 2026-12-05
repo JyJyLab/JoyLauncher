@@ -1,5 +1,6 @@
 [theme]
-requires = 1.6.0
+requires = 1.6.3
+anim_ms = 200
 font = fonts/NotoSansKR-Regular.otf
 font_bold = fonts/NotoSansKR-Bold.otf
 background_color = #ffffff

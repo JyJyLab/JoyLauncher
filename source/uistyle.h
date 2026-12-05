@@ -26,4 +26,9 @@ void RoundCornerPixels(int R, int bw, SDL_Color fill, SDL_Color border, std::vec
 // 글 안의 "[X]" 바로 뒤 이름(다음 [버튼] 또는 공백 두 칸 전까지)을 label 로 바꾼다.
 // replaceAny=true: 어떤 이름이든 바꿈 (안드로이드: X = BGM · 소리 설정)
 // replaceAny=false: BGM·소리 계열 이름일 때만 바꿈 (스위치: 안드로이드용으로 만든 테마의 "[X] BGM" → 홈브루, 테마 고유 이름은 그대로)
+// 두 색의 대비 비율 (WCAG, 1~21)
+float ColorContrast(SDL_Color a, SDL_Color b);
+// 바탕 bg 위에서 읽히도록 c 의 밝기만 옮김 (대비 4.5:1, 이미 충분하면 그대로). [theme] contrast = auto 때 목록 글자에 씀 (v1.6.3)
+SDL_Color ReadableOn(SDL_Color c, SDL_Color bg);
+
 std::string FixXLabel(const std::string &s, const std::string &label, bool replaceAny);

@@ -64,6 +64,7 @@ struct Elem {
     int spacing = 0;       // 칸 중심 사이 거리 (0 = 칸 크기 + gap)
     int itemW = 0, itemH = 0;  // 칸 크기 (0 = 자리에서 계산)
     int animMs = -1;       // 움직임 시간 (-1 = [theme] anim_ms)
+    int ease = -1;         // 움직임 곡선: -1 = [theme] anim_ease / 0 smooth(감속) / 1 spring(살짝 튕김) (v1.6.3)
     float rowH = 42;       // 줄 높이 (소수 가능: 줄무늬 그림에 맞출 때)
     int columns = 1, rows = 0;  // rows 0 = 높이에서 계산
     int gapX = 0, gapY = 0;
@@ -85,6 +86,10 @@ struct Elem {
     LColor cardColor;
     std::string selector;  // 선택 표시 그림 (칸 위에 덮음. text 목록에서는 막대 대신)
     int cardGrow = 0, selectorGrow = 0;
+    // 칸 그림자 (v1.6.3, better-ui «테두리 대신 그림자로 높이»): 겹친 투명 그림자 2단, 선택 칸은 더 높이 뜸. 칸 안쪽은 비움(반투명 카드가 어두워지지 않게)
+    bool shadow = false;
+    int shadowRadius = 12;
+    int shadowInX = 0, shadowInY = 0;  // 칸 가장자리에서 그림자 모양까지 안쪽 거리 (그림 둘레 여백만큼)
     float selScale = 1.0f; // grid: 선택된 칸 확대
     std::string image;     // grid 칸 그림: icon / boxart / logo / none ("" = 화면에 맞게)
     int pad[4] = {0, 0, 0, 0};  // grid 칸 안쪽 여백 (왼, 위, 오른, 아래)
@@ -118,7 +123,10 @@ struct Layout {
     bool elemCustom = false;   // layout.txt 가 요소를 하나라도 바꿨는지 (아니면 정사각 화면에서 내장 1:1 구성을 씀)
     int canvasW = 0, canvasH = 0;  // [theme] canvas = 720x720: 화면 좌표 크기 (0 = 1280x720, 안드로이드판 v1.4)
     bool buttonIcons = true;  // [theme] button_icons: 도움말의 [A]·[B]… 를 버튼 그림으로 (off = 글자 그대로)
-    int animMs = 0, bgFadeMs = 0, transition = 0, transitionMs = 220;  // transition: 0 none / 1 fade / 2 slide                 // [theme] requires = 최소 Joy Launcher 버전
+    int animMs = 0, bgFadeMs = 0, transition = 0, transitionMs = 220;  // transition: 0 none / 1 fade / 2 slide / 3 rise(8px 올라오며 나타남, v1.6.3)                 // [theme] requires = 최소 Joy Launcher 버전
+    int ease = 0;              // [theme] anim_ease: 0 smooth / 1 spring (v1.6.3)
+    int imgOutline = 0;        // [theme] image_outline = off / black / white: 박스아트·화면 그림 둘레 1px 10% 선 (v1.6.3)
+    bool contrast = true;      // [theme] contrast = auto(기본)/off: 목록 글자가 선택 막대·칸 바탕색과 대비 4.5:1 미만이면 밝기 보정 (v1.6.3)
     bool custom = false;                   // 테마의 layout.txt 를 읽었는지
     std::vector<std::string> problems;     // 읽으면서 생긴 문제 ("줄 번호: 내용")
 };

@@ -3,7 +3,7 @@
 # 화면 좌표는 canvas 크기(720x720) 기준. 스위치판·이전 버전은 이 파일을 읽지 않습니다.
 
 [theme]
-requires = 1.1.0
+requires = 1.6.3
 canvas = 720x720
 font = fonts/regular.otf
 font_bold = fonts/display.otf

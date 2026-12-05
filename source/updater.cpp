@@ -248,7 +248,7 @@ bool DownloadVerified(const Asset &a, const std::string &path, std::string &err,
     std::string hex = FileSha256(path, size);
     if (a.size > 0 && size != a.size) return fail(T("파일 크기가 맞지 않습니다"));
     if (a.sha256.empty()) return fail(T("검증 정보(SHA-256)가 없어 설치하지 않았습니다"));
-    if (hex != a.sha256) return fail(T("검증 실패 (SHA-256 불일치)"));
+    if (hex != a.sha256) return fail(T("받은 파일이 손상되었습니다 (SHA-256 불일치) · 다시 받으세요"));
     return true;
 }
 
@@ -263,7 +263,7 @@ void MakeDirs(const std::string &path) {  // path 의 상위 폴더들
 // zip 안에서 prefix 로 시작하는 파일을 dest 아래에 (prefix 를 뗀 경로로) 푼다
 bool ExtractPrefix(const std::string &zip, const std::string &prefix, const std::string &dest, int &files, std::string &err) {
     FILE *f = fopen(zip.c_str(), "rb");
-    if (!f) { err = T("내려받은 파일을 열 수 없습니다"); return false; }
+    if (!f) { err = T("내려받은 파일을 열 수 없습니다 · 다시 받아 보세요"); return false; }
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -298,14 +298,14 @@ bool ExtractPrefix(const std::string &zip, const std::string &prefix, const std:
             memcpy(out.data(), &z[data], usize);
         } else if (method == 8) {
             z_stream s = {};
-            if (inflateInit2(&s, -MAX_WBITS) != Z_OK) { err = T("압축 해제 실패"); return false; }
+            if (inflateInit2(&s, -MAX_WBITS) != Z_OK) { err = T("압축을 풀지 못했습니다 · 저장 공간 여유을 확인한 뒤 다시 받으세요"); return false; }
             s.next_in = &z[data];
             s.avail_in = csize;
             s.next_out = out.data();
             s.avail_out = usize;
             int r = inflate(&s, Z_FINISH);
             inflateEnd(&s);
-            if (r != Z_STREAM_END || s.total_out != usize) { err = T("압축 해제 실패"); return false; }
+            if (r != Z_STREAM_END || s.total_out != usize) { err = T("압축을 풀지 못했습니다 · 저장 공간 여유을 확인한 뒤 다시 받으세요"); return false; }
         } else {
             err = T("지원하지 않는 압축 방식입니다");
             return false;
@@ -319,12 +319,12 @@ bool ExtractPrefix(const std::string &zip, const std::string &prefix, const std:
         remove(path.c_str());
         if (!ok || rename(tmp.c_str(), path.c_str()) != 0) {
             remove(tmp.c_str());
-            err = T("테마 파일을 쓸 수 없습니다") + std::string(": ") + rel;
+            err = T("테마 파일을 쓸 수 없습니다 · 저장 공간 여유을 확인하세요") + std::string(": ") + rel;
             return false;
         }
         files++;
     }
-    if (files == 0) { err = T("받은 파일에 테마가 없습니다"); return false; }
+    if (files == 0) { err = T("받은 파일에 테마가 없습니다 · zip 안에 theme.txt 가 든 폴더가 있어야 합니다"); return false; }
     return true;
 }
 
@@ -374,7 +374,7 @@ bool FetchLatestRelease(UpdateInfo &info, std::string &err) {
     if (!UpdaterEnabled()) { err = T("아직 배포된 버전이 없습니다"); return false; }
     std::vector<Asset> assets;
     if (!FetchAssets(kUpdateRepo, kAndroidTag, assets, info.version, err)) return false;
-    if (info.version.empty()) { err = T("릴리스 정보를 읽을 수 없습니다"); return false; }
+    if (info.version.empty()) { err = T("릴리스 정보를 읽을 수 없습니다 · 잠시 뒤 다시 확인하세요"); return false; }
     std::string shaUrl;
     for (const auto &a : assets) {
         if (a.name == kAssetName) {
