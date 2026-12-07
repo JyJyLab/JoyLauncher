@@ -26,6 +26,7 @@ Joy Launcher reads an Android **Pegasus ROM pack** copied to the Switch SD card 
 | PPSSPP (Switch homebrew) | `/switch/ppsspp/PPSSPP.nro` | PSP |
 | PPSSPP-nx (NaGaa95/ppsspp-nx) | `/switch/ppsspp-nx/PPSSPP.nro` | PSP (instead of or together with PPSSPP, 1.4.1+) |
 | NetherSX2 for Switch (NetherSX2_nx) | `/switch/NetherSX2.nro` (or `/switch/nethersx2/NetherSX2.nro`) | PS2 (optional, BIOS in `/switch/nethersx2/bios/`) |
+| ARMSX2-NX (1.7.0+) | `/switch/armsx2nx.nro` (or inside `/switch/armsx2nx/`, `/switch/armsx2/`) | PS2 (optional, BIOS in `/switch/armsx2/bios/`, picked on first start). With NetherSX2 too, NetherSX2 is the default — change it in Options «Emulator assignment» |
 | Dekopon (3DS emulator) | `/switch/dekopon.nro` (or `/switch/dekopon/dekopon.nro`) | 3DS (optional) |
 | Raikopon (3DS emulator) | `/switch/raikopon.nro` (or `/switch/raikopon/raikopon.nro`) | 3DS (instead of or together with Dekopon, 1.4.1+) |
 | Joy Launcher | `/switch/joylauncher/joylauncher.nro` | This launcher |
@@ -153,7 +154,7 @@ NDS is shown and launched with the DraStic Switch port (`/switch/DrasticDS.nro`,
 
 **PS2 · 3DS (1.4.0+):** with NetherSX2 for Switch (`/switch/NetherSX2.nro`) PS2 games (`.chd`, `.iso`, `.cso`, `.zso`...) and with Dekopon (`/switch/dekopon.nro`) 3DS games (`.cci`, `.3ds`, `.cxi`) are shown and launched directly. The system is decided by folder name (`PS2`, `Sony PlayStation 2`, `3DS`) and by the emulator in the list (AetherSX2/NetherSX2/PCSX2 → PS2, Citra/Lime3DS/Azahar... → 3DS). Both run only in title mode (hold **R** while starting a game); hide them with `NetherSX2` / `dekopon` in `hide_cores` of `settings.txt`. In Dekopon press **+ and −** together for its menu.
 
-**Standalone emulators found automatically (1.5.0+):** PPSSPP, PPSSPP-nx, DraStic, NetherSX2, Dekopon, Raikopon, mGBA and gpSP are found by file name up to **two folder levels under `/switch`** (any folder name, any case). The result is kept in `/JoyLauncher/cache/emus.txt` and refreshed by «Refresh game list».
+**Standalone emulators found automatically (1.5.0+):** PPSSPP, PPSSPP-nx, DraStic, NetherSX2, ARMSX2-NX (1.7.0+), Dekopon, Raikopon, mGBA and gpSP are found by file name up to **two folder levels under `/switch`** (any folder name, any case). The result is kept in `/JoyLauncher/cache/emus.txt` and refreshed by «Refresh game list».
 
 **Exception 2 – unsupported systems:** systems without a Switch emulator (PS3, GameCube/Wii/Wii U, PS Vita, Switch, Xbox, Windows/Android apps) are filtered by folder name and by the emulator named in the list (Dolphin, Yuzu, Vita3K...) so they are not mistaken for PS1 etc.
 

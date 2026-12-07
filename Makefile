@@ -46,7 +46,7 @@ ROMFS		:=	romfs
 
 APP_TITLE   := Joy Launcher
 APP_AUTHOR  := Joy
-APP_VERSION := 1.6.3
+APP_VERSION := 1.7.0
 
 #---------------------------------------------------------------------------------
 # options for code generation

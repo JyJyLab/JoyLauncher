@@ -937,11 +937,39 @@ static void FitElem(Elem &e, float fx, int dW) {
     FitChildren(e, ex);
 }
 
-void LayoutFitWidth(Layout &l, int w) {
-    if (w == 1280 || w <= 0) return;
-    float fx = w / 1280.0f;
+// base 폭으로 만든 구성을 폭 w 로 (layout.txt = 1280, layout_4x3.txt = 960)
+static void FitWidthFrom(Layout &l, int base, int w) {
+    if (w == base || w <= 0) return;
+    float fx = w / (float)base;
     for (Screen *s : {&l.categories, &l.games})
-        for (auto &e : s->elems) FitElem(e, fx, w - 1280);
+        for (auto &e : s->elems) FitElem(e, fx, w - base);
+}
+
+void LayoutFitWidth(Layout &l, int w) { FitWidthFrom(l, 1280, w); }
+
+// 세로 구성(layout_9x16.txt, 720x1280 기준)을 높이 h 로. 글자 크기·칸 크기·칸 안 요소는 그대로.
+//   위 띠(아래 끝이 위 15% 안: 머리 줄·시계 등) = 위에 붙임 / 아래 띠(위 끝이 아래 15% 안: 도움말·바닥 줄) = 아래에 붙임 /
+//   화면 전체(배경) = 늘림 / 그 사이(목록·사진 등) = 세로 좌표·높이 비례, 목록 줄 수·격자 행 수도 비례
+void LayoutFitHeight(Layout &l, int h) {
+    if (h == 1280 || h <= 0) return;
+    const int top = 1280 * 15 / 100, bottom = 1280 - top, dH = h - 1280;
+    float fy = h / 1280.0f;
+    auto fitY = [&](int &y, int &hh) {
+        if (y <= 8 && y + hh >= 1272) { hh += dH; return; }           // 화면 전체
+        if (y + std::max(hh, 0) <= top) return;                      // 위 띠
+        if (y >= bottom) { y += dH; return; }                        // 아래 띠
+        y = (int)lroundf(y * fy);
+        hh = (int)lroundf(hh * fy);
+    };
+    for (Screen *s : {&l.categories, &l.games})
+        for (auto &e : s->elems) {
+            if (e.anchor == 5) continue;
+            int oh = e.h;
+            fitY(e.y, e.h);
+            if (e.lh > 0) fitY(e.ly, e.lh);
+            if (e.type == ElemType::List && e.style != 2 && e.rows > 0 && oh > 0 && e.h != oh)
+                e.rows = std::max(1, (int)lroundf(e.rows * e.h / (float)oh));
+        }
 }
 
 void LayoutLoadText(Layout &l, const std::string &text, bool square) {
@@ -963,13 +991,50 @@ bool LayoutLoad(Layout &l, const std::string &path, bool square) {
 
 int LayoutFitKey(float aspect) {
     if (aspect > 0.8f && aspect < 1.25f) return -1;
-    if (aspect < 0.8f) return 0;
+    // 세로: -(높이) — 폭 720 고정, 높이 720/화면비 (1100~1700). 화면비가 바뀌면 키도 바뀌어 다시 읽음
+    if (aspect <= 0.8f) return -std::max(1100, std::min(1700, (int)lroundf(720 / std::max(0.3f, aspect))));
     return std::max(900, std::min(1600, (int)lroundf(720 * aspect)));
 }
 
-void LayoutLoadFitText(Layout &l, const std::string *mainText, const std::string *sqText, float aspect, std::string &file) {
+bool LayoutFitPortrait(int key) { return key <= -1000; }
+bool LayoutFit4x3(int key) { return key >= 900 && key < 1044; }  // 가로/세로 1.25~1.45 (4:3 = 960)
+
+void LayoutLoadFitText(Layout &l, const std::string *mainText, const std::string *sqText, float aspect, std::string &file,
+                       const std::string *text4x3, const std::string *text9x16) {
     int key = LayoutFitKey(aspect);
     file = mainText ? "layout.txt" : "";
+    // 세로 (안드로이드 v1.7): layout_9x16.txt 가 있는 테마만 세로 구성. 없으면 예전처럼 1280x720 (런처는 이런 테마에서 화면을 가로로 고정)
+    if (LayoutFitPortrait(key)) {
+        if (text9x16) {
+            LayoutDefault(l, true);
+            l.custom = true;
+            std::istringstream in(*text9x16);
+            Parse(l, in, false);
+            file = "layout_9x16.txt";
+            if (!l.canvasW) {
+                l.canvasW = 720;
+                l.canvasH = 1280;
+                if (l.autoFit) { LayoutFitHeight(l, -key); l.canvasH = -key; }
+            }
+            return;
+        }
+        key = 0;
+    }
+    // 4:3 근처 (v1.7): layout_4x3.txt (960x720 기준, 내장 구성을 960 폭에 맞춘 위에 덮어씀)
+    if (text4x3 && LayoutFit4x3(key)) {
+        LayoutDefault(l);
+        LayoutFitWidth(l, 960);
+        l.custom = true;
+        std::istringstream in(*text4x3);
+        Parse(l, in, false);
+        file = "layout_4x3.txt";
+        if (!l.canvasW) {
+            l.canvasW = 960;
+            l.canvasH = 720;
+            if (l.autoFit && key != 960) { FitWidthFrom(l, 960, key); l.canvasW = key; }
+        }
+        return;
+    }
     if (key == -1) {
         if (sqText) {
             LayoutLoadText(l, *sqText, true);
@@ -1009,7 +1074,8 @@ static bool ReadText(const std::string &p, std::string &out) {
 }
 
 void LayoutLoadFit(Layout &l, const std::string &base, float aspect, std::string &file) {
-    std::string mt, st;
+    std::string mt, st, t43, t916;
     bool hm = !base.empty() && ReadText(base + "/layout.txt", mt), hs = !base.empty() && ReadText(base + "/layout_1x1.txt", st);
-    LayoutLoadFitText(l, hm ? &mt : nullptr, hs ? &st : nullptr, aspect, file);
+    bool h43 = !base.empty() && ReadText(base + "/layout_4x3.txt", t43), h916 = !base.empty() && ReadText(base + "/layout_9x16.txt", t916);
+    LayoutLoadFitText(l, hm ? &mt : nullptr, hs ? &st : nullptr, aspect, file, h43 ? &t43 : nullptr, h916 ? &t916 : nullptr);
 }

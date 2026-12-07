@@ -64,6 +64,15 @@ static int W = 1280, H = 720;  // 테마 빌더: 화면비 미리보기 (안드�
 #else
 static const int W = 1280, H = 720;
 #endif
+// 자르기 영역을 화면(캔버스) 안으로 줄여 건다. 빈 영역이면 false. 흐림 띠의 ±4000 영역이 고배율 화면에서 GPU 가위 한도(16384)를
+// 넘어 화면이 깨지던 문제(안드로이드 A47, 2026-12-07) — 두 판 같은 처리
+static bool ClipOnScreen(SDL_Renderer *r, SDL_Rect c) {
+    int x0 = std::max(c.x, 0), y0 = std::max(c.y, 0), x1 = std::min(c.x + c.w, W), y1 = std::min(c.y + c.h, H);
+    if (x1 <= x0 || y1 <= y0) return false;
+    SDL_Rect k = {x0, y0, x1 - x0, y1 - y0};
+    SDL_RenderSetClipRect(r, &k);
+    return true;
+}
 static const SDL_Color kWhite = {235, 235, 240, 255};
 static const SDL_Color kGrey = {150, 150, 165, 255};
 static const SDL_Color kAccent = {255, 196, 64, 255};
@@ -2922,8 +2931,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
                         }
                         if (t > 0.01f) {
                             SDL_Rect clip = hz ? SDL_Rect{x, e.y - scrH, x1 - x, e.h + scrH * 2} : SDL_Rect{e.x - scrH, x, e.w + scrH * 2, x1 - x};
-                            SDL_RenderSetClipRect(a.r, &clip);
-                            cell(o.second, false, base, sc, (int)(alpha * t));
+                            if (ClipOnScreen(a.r, clip)) cell(o.second, false, base, sc, (int)(alpha * t));
                         }
                         x = x1;
                     }
@@ -2984,8 +2992,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             if (s || fadeW <= 0 || (a0 >= T + fadeW && a1 <= B - fadeW)) {
                 if (!s && (a0 < T || a1 > B)) {  // 흐림 없음: 자리 끝에서 자름
                     SDL_Rect clip = {e.x - 4000, T, e.w + 8000, e.h};
-                    SDL_RenderSetClipRect(a.r, &clip);
-                    cell(idx, s, b, sc, 255);
+                    if (ClipOnScreen(a.r, clip)) cell(idx, s, b, sc, 255);
                     SDL_RenderSetClipRect(a.r, nullptr);
                 } else cell(idx, s, b, sc, 255);
                 return;
@@ -3004,8 +3011,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
                 }
                 if (t > 0.01f) {
                     SDL_Rect clip = {e.x - 4000, y, e.w + 8000, y1 - y};
-                    SDL_RenderSetClipRect(a.r, &clip);
-                    cell(idx, false, b, sc, (int)(255 * t));
+                    if (ClipOnScreen(a.r, clip)) cell(idx, false, b, sc, (int)(255 * t));
                 }
                 y = y1;
             }

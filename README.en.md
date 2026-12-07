@@ -9,7 +9,7 @@ A homebrew game launcher for the Nintendo Switch. Copy an Android **Pegasus ROM 
 ![Categories](docs/images/en_01_categories.png)
 
 ## Features
-- Judges the system from ROM folder names / extensions and launches Switch emulators (RetroArch cores, PPSSPP, DraStic, NetherSX2, Dekopon …). Per-system emulator assignment and per-folder system / emulator exceptions (Android emulator settings in list files are not used)
+- Judges the system from ROM folder names / extensions and launches Switch emulators (RetroArch cores, PPSSPP, DraStic, NetherSX2, ARMSX2-NX, Dekopon …). Per-system emulator assignment and per-folder system / emulator exceptions (Android emulator settings in list files are not used)
 - Helper **JoyRomName** (PC): renames Korean ROM file names the Switch cannot read (release `romname-v…`)
 - Finds ROMs in per-system folders even without a list file; reads ES-DE packs (`ES-DE/gamelists`, `downloaded_media`) — formats can be mixed per folder
 - Box art and screenshots; grabs a frame from the preview video when there is no screenshot

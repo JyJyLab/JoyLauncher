@@ -379,6 +379,11 @@ const char *const kDrastic2 = "/switch/drastic/DrasticDS.nro";
 // NetherSX2 스위치판 (NaGaa95/NetherSX2_nx, PS2). 첫 인자로 디스크 파일(iso·chd·cso 등)을 주면 바로 그 게임
 const char *const kNetherSX2 = "/switch/NetherSX2.nro";
 const char *const kNetherSX2b = "/switch/nethersx2/NetherSX2.nro";
+// ARMSX2-NX (PalindromicBreadLoaf/ARMSX2-NX, PS2, PCSX2/ARMSX2 기반, 1.7.0). argv[1] 에 디스크 이미지 경로를 주면 바로 부팅
+// (main.cpp BootImage). 데이터·BIOS 는 /switch/armsx2 고정. NetherSX2 가 없으면 PS2 기본 실행기
+const char *const kArmsx2 = "/switch/armsx2nx.nro";
+const char *const kArmsx2b = "/switch/armsx2nx/armsx2nx.nro";
+const char *const kArmsx2c = "/switch/armsx2/armsx2nx.nro";
 // Dekopon (PalindromicBreadLoaf/dekopon, 3DS, Azahar 기반). 첫 인자로 롬을 주면 바로 그 게임
 const char *const kDekopon = "/switch/dekopon.nro";
 const char *const kDekopon2 = "/switch/dekopon/dekopon.nro";
@@ -438,7 +443,7 @@ const std::vector<System> &Systems() {
         {"드림캐스트", {"dc", "dreamcast", "segadreamcast"}, {"cdi", "gdi", "chd", "cue", "m3u"}, {"flycast"}},
         {"PlayStation", {"psx", "ps1", "playstation", "playstation1", "ps"}, {"chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "bin"}, {"pcsx_rearmed"}},
         {"PSP", {"psp", "pspminis"}, {"iso", "cso", "chd", "pbp", "elf"}, {kPpsspp, kPpssppNx, "ppsspp"}},
-        {"PlayStation 2", {"ps2", "playstation2", "sonyplaystation2"}, {"chd", "iso", "cso", "zso", "gz", "bin", "img", "mdf", "nrg"}, {kNetherSX2, kNetherSX2b}},
+        {"PlayStation 2", {"ps2", "playstation2", "sonyplaystation2"}, {"chd", "iso", "cso", "zso", "gz", "bin", "img", "mdf", "nrg"}, {kNetherSX2, kNetherSX2b, kArmsx2, kArmsx2b, kArmsx2c}},
         {"GBA", {"gba", "gameboyadvance"}, {"gba", "zip", "7z"}, {"mgba", "vba_next", "gpsp"}},
         {"게임보이", {"gb", "gbc", "gameboy", "gameboycolor"}, {"gb", "gbc", "sgb", "zip", "7z"}, {"gambatte", "sameboy", "mgba"}},
         {"패미컴", {"nes", "fc", "famicom", "fds"}, {"nes", "fds", "unf", "unif", "zip", "7z"}, {"fceumm", "nestopia", "mesen"}},
@@ -477,6 +482,8 @@ static const KnownEmu kKnownEmus[] = {
     {"drastic", "DraStic", "nds", "drasticds.nro", ""},
     {"drastic", "DraStic", "nds", "drastic.nro", ""},
     {"nethersx2", "NetherSX2", "ps2", "nethersx2.nro", ""},
+    {"armsx2nx", "ARMSX2-NX", "ps2", "armsx2nx.nro", ""},
+    {"armsx2nx", "ARMSX2-NX", "ps2", "armsx2-nx.nro", ""},
     {"dekopon", "Dekopon", "3ds", "dekopon.nro", ""},
     {"raikopon", "Raikopon", "3ds", "raikopon.nro", ""},
     {"mgba", "mGBA", "gba", "mgba.nro", ""},
@@ -1695,6 +1702,7 @@ std::string LibrarySignature(const std::vector<std::string> &rootDirs) {
     sig += CoreExists(kDrastic) ? "DRASTIC\n" : "";
     sig += CoreExists(kDrastic2) ? "DRASTIC2\n" : "";
     sig += CoreExists(kNetherSX2) || CoreExists(kNetherSX2b) ? "NETHERSX2\n" : "";
+    sig += CoreExists(kArmsx2) || CoreExists(kArmsx2b) || CoreExists(kArmsx2c) ? "ARMSX2NX\n" : "";
     sig += CoreExists(kDekopon) || CoreExists(kDekopon2) ? "DEKOPON\n" : "";
     sig += CoreExists(kPpssppNx) ? "PPSSPPNX\n" : "";
     sig += CoreExists(kRaikopon) || CoreExists(kRaikopon2) ? "RAIKOPON\n" : "";

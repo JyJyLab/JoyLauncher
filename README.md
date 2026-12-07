@@ -9,7 +9,7 @@
 ![카테고리 화면](docs/images/01_categories.png)
 
 ## 특징
-- 롬 폴더 이름·확장자로 기종을 판단해 스위치 에뮬(RetroArch 코어·PPSSPP·DraStic·NetherSX2·Dekopon 등)로 실행. 기종별 에뮬 지정·폴더별 기종·에뮬 예외 지정 (목록 파일의 안드로이드용 에뮬 지정은 쓰지 않음)
+- 롬 폴더 이름·확장자로 기종을 판단해 스위치 에뮬(RetroArch 코어·PPSSPP·DraStic·NetherSX2·ARMSX2-NX·Dekopon 등)로 실행. 기종별 에뮬 지정·폴더별 기종·에뮬 예외 지정 (목록 파일의 안드로이드용 에뮬 지정은 쓰지 않음)
 - 보조 프로그램 **JoyRomName**(PC): 스위치가 못 읽는 한글 롬 이름을 로마자로 정리 (릴리스 `romname-v…`)
 - 목록 파일이 없어도 기종별 폴더의 롬을 자동 인식, ES-DE 설정 팩(`ES-DE/gamelists`·`downloaded_media`) 지원 — 폴더마다 섞어 써도 됨
 - 박스·화면 사진, 화면 사진이 없으면 미리보기 영상에서 장면 추출

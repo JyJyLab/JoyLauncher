@@ -1,0 +1,569 @@
+# 스위치속스위치테마 다크 — 닌텐도 스위치 홈 화면 / 모든 소프트 화면 구성 — 4:3 화면(가로/세로 1.25~1.45, 예: 960x720·1024x768) 구성. 좌표 기준 960x720
+# tools/make_sis_layouts.py 로 만든 파일 (안드로이드판 v1.7 부터 읽음, 스위치판·이전 버전은 무시)
+[theme]
+requires = 1.6.2
+font = fonts/regular.otf
+font_bold = fonts/bold.otf
+background_color = #4d4d4d
+color.text = #ffffff
+color.dim = #a0a0a0
+color.accent = #11c8e6
+color.selection = #11c8e6
+color.bar = #4d4d4d
+color.line = #8a8a8a
+color.menu = #606060
+color.menu_border = #11c8e6
+color.menu_title = #ffffff
+color.menu_text = #ffffff
+color.menu_dim = #a0a0a0
+color.menu_select = #1f5560
+color.menu_select_text = #ffffff
+menu_radius = 10
+menu_border_width = 2
+anim_ms = 150
+bg_fade_ms = 0
+transition = fade
+transition_ms = 180
+
+[names]
+ps1 = PlayStation
+psx = PlayStation
+ps = PlayStation
+ps2 = PlayStation 2
+sfc = Super Nintendo
+snes = Super Nintendo
+superfamicom = Super Nintendo
+gba = Game Boy Advance
+gameboyadvance = Game Boy Advance
+md = Mega Drive
+megadrive = Mega Drive
+genesis = Mega Drive
+fc = Famicom
+nes = Famicom
+famicom = Famicom
+psp = PlayStation Portable
+gb = Game Boy
+gameboy = Game Boy
+gbc = Game Boy Color
+gameboycolor = Game Boy Color
+nds = Nintendo DS
+n3ds = Nintendo 3DS
+3ds = Nintendo 3DS
+n64 = Nintendo 64
+gamecube = Nintendo GameCube
+switch = Nintendo Switch
+fds = Famicom Disk System
+md-cd = Mega-CD
+segacd = Mega-CD
+megacd = Mega-CD
+md-32x = Sega 32X
+sega32x = Sega 32X
+32x = Sega 32X
+sms = Master System
+mastersystem = Master System
+gg = Game Gear
+gamegear = Game Gear
+saturn = Sega Saturn
+ss = Sega Saturn
+dreamcast = Dreamcast
+dc = Dreamcast
+sg-1000 = SG-1000
+pce = PC Engine
+pcengine = PC Engine
+tg16 = PC Engine
+pce-cd = PC Engine CD
+pcenginecd = PC Engine CD
+pcecd = PC Engine CD
+pcfx = PC-FX
+pc-98 = PC-98
+pc98 = PC-98
+dos = MS-DOS
+msdos = MS-DOS
+ms-dos = MS-DOS
+act = Arcade Action
+ftg = Arcade Fighting
+stg = Arcade Shooting
+arcade = Arcade
+arcade_action = Arcade Action
+arcade_fighting = Arcade Fighting
+arcade_shooting = Arcade Shooting
+arcade_casual = Arcade Casual
+arcade_flying = Arcade Flying
+fbneo = Arcade (FBNeo)
+mame = Arcade (MAME)
+mame2003plus = Arcade (MAME)
+cps1 = CPS-1
+cps2 = CPS-2
+cps3 = CPS-3
+neogeo = Neo Geo
+neogeocd = Neo Geo CD
+ngp = Neo Geo Pocket
+ngpc = Neo Geo Pocket Color
+neogeopocket = Neo Geo Pocket
+neogeopocketcolor = Neo Geo Pocket Color
+ws = WonderSwan
+wswan = WonderSwan
+wsc = WonderSwan Color
+wswanc = WonderSwan Color
+wonderswan = WonderSwan
+wonderswancolor = WonderSwan Color
+atari2600 = Atari 2600
+atari7800 = Atari 7800
+atarijaguar = Atari Jaguar
+atarilynx = Atari Lynx
+lynx = Atari Lynx
+virtualboy = Virtual Boy
+vb = Virtual Boy
+pokemini = Pokemon Mini
+gameandwatch = Game & Watch
+gw = Game & Watch
+amiga = Amiga
+amstradcpc = Amstrad CPC
+c64 = Commodore 64
+colecovision = ColecoVision
+intellivision = Intellivision
+vectrex = Vectrex
+zxspectrum = ZX Spectrum
+msx = MSX
+msx1 = MSX
+msx2 = MSX2
+x68000 = Sharp X68000
+model2 = Sega Model 2
+model3 = Sega Model 3
+naomi = Sega NAOMI
+supergrafx = SuperGrafx
+satellaview = Satellaview
+cdimono1 = Philips CD-i
+cdi = Philips CD-i
+pico8 = PICO-8
+openbor = OpenBOR
+ports = Ports
+homebrew = Homebrew
+favorites = Favorites
+hbfav = Homebrew Favorites
+default = Other
+플레이스테이션 = PlayStation
+Play Station = PlayStation
+슈퍼 패미컴 = Super Nintendo
+슈퍼패미컴 = Super Nintendo
+게임보이 어드밴스 = Game Boy Advance
+메가드라이브 = Mega Drive
+패미컴 = Famicom
+게임보이 = Game Boy
+게임보이 컬러 = Game Boy Color
+마스터시스템 = Master System
+게임기어 = Game Gear
+드림캐스트 = Dreamcast
+새턴 = Sega Saturn
+PC엔진 = PC Engine
+원더스완 = WonderSwan
+네오지오 포켓 = Neo Geo Pocket
+아타리 링크스 = Atari Lynx
+버추얼보이 = Virtual Boy
+아케이드 (FBNeo) = Arcade (FBNeo)
+아케이드 (MAME) = Arcade (MAME)
+액션-아케이드 = Arcade Action
+대전-아케이드 = Arcade Fighting
+슈팅-아케이드 = Arcade Shooting
+비행-아케이드 = Arcade Flying
+캐주얼-아케이드 = Arcade Casual
+즐겨찾기 = Favorites
+
+
+[strings]
+# 보기 전환(ZL/ZR) 했을 때 빈 보기 안내문 숨김
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
+hint.categories = [X] 홈브루    [Y] 옵션    [B] 종료    [A] 열기
+hint.games = [-] 즐겨찾기    [ZL/ZR] 보기 전환    [X] 홈브루    [Y] 옵션    [B] 돌아가기    [A] 시작
+
+[strings.en]
+{view=fav?즐겨찾기한 게임이 아직 없어요:}{view=recent?최근에 실행한 게임이 아직 없어요:} = {view=fav?No favorites yet:}{view=recent?No recently played games yet:}
+{view=fav?게임을 고르고 [-] 버튼을 누르면 여기에 모여요:}{view=recent?게임을 실행하면 여기에 차례로 쌓여요:} = {view=fav?Select a game and press [-] to add it here:}{view=recent?Games you play will show up here:}
+# 보기 전환(ZL/ZR) 했을 때 빈 보기 안내문 숨김
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
+hint.categories = [X] Homebrew    [Y] Options    [B] Exit    [A] OK
+hint.games = [-] Favorite    [ZL/ZR] View    [X] Homebrew    [Y] Options    [B] Back    [A] Start
+즐겨찾기 = Favorites
+홈브루 = Homebrew
+옵션 = Options
+종료 = Exit
+기종 변경 = Change System
+
+# ================= 홈 화면 (기종 선택) =================
+[categories.background]
+visible = off
+
+[categories.topbar]
+visible = off
+
+[categories.bottombar]
+visible = off
+
+[categories.preview]
+visible = off
+
+[categories.title]
+visible = off
+
+# 프로필 아이콘 자리: 테마 이름
+[categories.avatar]
+type = image
+file = ui/profile.png
+rect = 56,35,56,56
+z = 50
+
+[categories.profile]
+type = text
+text = JoyLauncher - Switch in Switch
+rect = 126,41,500,44
+valign = center
+size = 28
+color = text
+z = 50
+
+# 시계 · 와이파이 · 배터리 (스위치 상단 그대로)
+[categories.clock]
+type = text
+text = {clock}
+rect = 566,43,180,40
+align = right
+valign = center
+size = 24
+color = text
+z = 50
+
+[categories.wifi]
+type = image
+file = ui/wifi.png
+rect = 758,52,28,22
+z = 50
+
+[categories.battery]
+rect = 702,53,200,20
+color = #ffffff
+z = 50
+
+# 기종 타일 줄
+[categories.list]
+style = carousel
+direction = horizontal
+rect = 0,193,960,259
+item_size = 259,259
+spacing = 271
+visible_items = 7
+scroll_mode = edge
+edge_fade = off
+edge_fit = align
+edge_margin = 64
+center_scale = 1.0
+side_scale = 1.0
+side_alpha = 255
+image = icon
+padding = 0
+label = off
+selector = ui/selector.png
+selector_grow = 9
+scrollbar = off
+anim_ms = 150
+
+# 선택한 기종 이름 (선택 타일 위, 하늘색, 커서 따라 이동)
+[categories.list.name]
+type = text
+text = {name}
+rect = -90,-53,439,40
+align = center
+valign = center
+size = 24
+color = accent
+scroll = on
+state = selected
+z = 50
+
+# 둥근 버튼 줄
+[categories.btn1]
+type = image
+file = ui/btn_homebrew.png
+rect = 268,504,100,100
+z = 40
+
+[categories.btn2]
+type = image
+file = ui/btn_fav.png
+rect = 376,504,100,100
+z = 40
+
+[categories.btn3]
+type = image
+file = ui/btn_options.png
+rect = 484,504,100,100
+z = 40
+
+[categories.btn4]
+type = image
+file = ui/btn_power.png
+rect = 592,504,100,100
+z = 40
+
+# 바닥 줄
+[categories.footline]
+type = rect
+rect = 30,652,900,1
+color = line
+z = 20
+
+[categories.console]
+type = image
+file = ui/console.png
+rect = 56,677,50,26
+z = 50
+
+[categories.hint]
+rect = 905,673,0,0
+size = 18
+color = text
+align = right
+z = 50
+
+# ================= 모든 소프트 화면 (게임 선택) =================
+[games.background]
+visible = off
+
+[games.topbar]
+visible = off
+
+[games.bottombar]
+visible = off
+
+[games.info]
+visible = off
+
+[games.media]
+visible = off
+
+[games.prev]
+visible = off
+
+[games.pager]
+visible = off
+
+[games.counter]
+visible = off
+
+[games.view]
+visible = off
+
+[games.battery]
+visible = off
+
+[games.title]
+visible = off
+
+[games.allsoft]
+type = image
+file = ui/allsoft.png
+rect = 66,32,40,40
+z = 50
+
+[games.name]
+type = text
+text = {category}
+rect = 131,30,520,44
+valign = center
+size = 28
+color = text
+scroll = on
+z = 50
+
+[games.lr]
+type = text
+text = [L/R] 기종 변경
+rect = 915,30,0,44
+align = right
+valign = center
+size = 20
+color = text
+z = 50
+
+# 보기 전환(ZL/ZR) 표시: 즐겨찾기·최근 실행 보기일 때 기종명 아래에 하늘색 알약
+[games.viewpill]
+type = image
+file = ui/pill.png
+fit = stretch
+rect = 93,122,150,34
+visible_if = {view=all?:1}
+z = 50
+
+[games.viewpill_text]
+type = text
+text = {view_name}
+rect = 93,122,150,34
+align = center
+valign = center
+size = 17
+font = bold
+color = #ffffff
+visible_if = {view=all?:1}
+z = 51
+
+# 빈 보기 안내 (게임이 하나도 없을 때)
+[games.empty_fav_icon]
+type = image
+file = ui/empty_fav.png
+rect = 448,250,64,64
+visible_if = {view=fav?1:}
+hidden_if = count
+z = 50
+
+[games.empty_recent_icon]
+type = image
+file = ui/empty_recent.png
+rect = 448,250,64,64
+visible_if = {view=recent?1:}
+hidden_if = count
+z = 50
+
+[games.empty_title]
+type = text
+text = {view=fav?즐겨찾기한 게임이 아직 없어요:}{view=recent?최근에 실행한 게임이 아직 없어요:}
+rect = 0,334,960,36
+align = center
+valign = center
+size = 24
+color = text
+hidden_if = count
+z = 50
+
+[games.empty_sub]
+type = text
+text = {view=fav?게임을 고르고 [-] 버튼을 누르면 여기에 모여요:}{view=recent?게임을 실행하면 여기에 차례로 쌓여요:}
+rect = 0,378,960,28
+align = center
+valign = center
+size = 18
+color = dim
+hidden_if = count
+z = 50
+
+[games.sort]
+type = text
+text = {index} / {count}
+visible_if = count
+rect = 915,127,0,26
+align = right
+valign = center
+size = 16
+color = text
+z = 50
+
+[games.list]
+style = grid
+rect = 40,167,880,452
+columns = 5
+rows = 2
+peek = 0.5
+gap = 9,9
+image = boxart
+padding = 0
+card_color = #585858
+label = off
+size = 16
+color = text
+selected_color = text
+selector = ui/selector_games.png
+selector_grow = 8
+scrollbar = off
+anim_ms = 150
+
+# 선택한 게임 말풍선 (스위치 모든 소프트처럼: 맨 윗줄은 아래, 나머지 줄은 위)
+[games.list.balloon_dn]
+type = image
+file = ui/balloon_down.png
+fit = stretch
+rect = -41,178,250,62
+state = selected
+visible_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}
+z = 5
+
+[games.list.bt_dn]
+type = text
+text = {title}
+rect = -29,188,226,48
+align = center
+valign = center
+size = 20
+color = accent
+scroll = on
+state = selected
+visible_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}
+z = 6
+
+[games.list.balloon_up]
+type = image
+file = ui/balloon_up.png
+fit = stretch
+rect = -41,-70,250,62
+state = selected
+hidden_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}
+z = 5
+
+[games.list.bt_up]
+type = text
+text = {title}
+rect = -29,-70,226,48
+align = center
+valign = center
+size = 20
+color = accent
+scroll = on
+state = selected
+hidden_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}
+z = 6
+
+# 박스아트가 없는 게임: 칸 가운데에 기기 그림 + 제목
+# (박스아트 아래에 깔리므로 그림이 있는 게임에서는 박스아트가 덮어 안 보임)
+[games.list.noart_icon]
+type = image
+file = ui/noart.png
+rect = 38,44,40,21
+z = -1
+
+[games.list.noart_title]
+type = text
+text = {title}
+rect = 38,74,92,66
+wrap = on
+size = 15
+font = bold
+color = #b4b4b4
+selected_color = #ffffff
+z = -1
+
+
+# 3번째 줄이 반쯤 보이다 흐려지게 (아래 가림막)
+[games.fade]
+type = image
+file = ui/fade.png
+fit = stretch
+rect = 0,592,960,128
+z = 35
+
+[games.footline]
+type = rect
+rect = 30,645,900,1
+color = line
+z = 40
+
+[games.console]
+type = image
+file = ui/console.png
+rect = 56,677,50,26
+z = 50
+
+[games.hint]
+rect = 905,673,0,0
+size = 18
+color = text
+align = right
+z = 50
