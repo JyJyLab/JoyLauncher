@@ -271,8 +271,48 @@ static int OptCatOf(MenuAct m) { return m == MenuAct::CatRom ? 1 : m == MenuAct:
 // 다만 글자와 줄여 올리는 그림은 기기의 실제 해상도로 만들어 늘린 화면에서도 또렷하게 한다.
 // gScale = 실제 점 / 화면 좌표. 1.0 (1280x720 화면) 이면 예전과 점 하나까지 같다.
 static float gScale = 1.0f;
+// 자르기 영역을 화면(캔버스) 안으로 줄여 건다. 빈 영역이면 false (그리지 않음).
+// 흐림 띠에 쓰던 ±4000 영역은 배율 2 기기에서 실제 픽셀 1만 6천 이상이 되어 GPU 가위 영역 한도(보통 16384)를 넘음
+// → 일부 GPU(갤럭시 SM-S948N)에서 자르기가 무시·어긋나 화면이 띠 모양으로 깨지고 그 상태가 남음 (A47, 2026-12-07)
+static bool ClipOnScreen(SDL_Renderer *r, SDL_Rect c);
 static int ToPx(int v) { return gScale == 1.0f ? v : (int)lroundf(v * gScale); }      // 화면 좌표 → 실제 점
+
+// 창 이벤트(크기 바뀜·최소화 등)는 렌더 스레드에서만 SDL 에 넘긴다 (A47).
+// 안드로이드는 회전 때 자바 UI 스레드가 창 이벤트를 보내는데, SDL 렌더러의 이벤트 감시가 그 스레드에서
+// 렌더 대상을 바꾸고(화면 효과로 그림 대상이 잡혀 있으면) 쌓인 그리기 명령을 실행한다 → 다른 스레드에서 GL 호출
+// (EGL_BAD_ACCESS) + 렌더 스레드와 명령 큐 경쟁 → 화면 깨짐·SDL_SetRenderTarget 안에서 꺼짐.
+// 다른 스레드의 창 이벤트는 거르고 모아 두었다가, 렌더 스레드가 이벤트를 읽기 직전에 다시 넣는다
+static SDL_threadID gMainTid = 0;
+static SDL_mutex *gWinEvMx = nullptr;
+static std::vector<SDL_Event> gWinEvLater;
+static int SDLCALL DeferForeignWindowEvents(void *, SDL_Event *e) {
+    if (e->type != SDL_WINDOWEVENT || !gWinEvMx || SDL_ThreadID() == gMainTid) return 1;
+    SDL_LockMutex(gWinEvMx);
+    gWinEvLater.push_back(*e);
+    SDL_UnlockMutex(gWinEvMx);
+    return 0;
+}
+static void WindowEventsInit() {
+    gMainTid = SDL_ThreadID();
+    gWinEvMx = SDL_CreateMutex();
+    SDL_SetEventFilter(DeferForeignWindowEvents, nullptr);
+}
+static void ReplayWindowEvents() {
+    if (!gWinEvMx) return;
+    std::vector<SDL_Event> v;
+    SDL_LockMutex(gWinEvMx);
+    v.swap(gWinEvLater);
+    SDL_UnlockMutex(gWinEvMx);
+    for (auto &e : v) SDL_PushEvent(&e);  // 이 스레드에서 다시 넣으면 렌더러 감시도 이 스레드에서 돈다
+}
 static int FromPx(int px) { return gScale == 1.0f ? px : (int)lroundf(px / gScale); }  // 실제 점 → 화면 좌표
+static bool ClipOnScreen(SDL_Renderer *r, SDL_Rect c) {
+    int x0 = std::max(c.x, 0), y0 = std::max(c.y, 0), x1 = std::min(c.x + c.w, W), y1 = std::min(c.y + c.h, H);
+    if (x1 <= x0 || y1 <= y0) return false;
+    SDL_Rect k = {x0, y0, x1 - x0, y1 - y0};
+    SDL_RenderSetClipRect(r, &k);
+    return true;
+}
 static int FontH(TTF_Font *f) { return FromPx(TTF_FontHeight(f)); }
 static int FontAsc(TTF_Font *f) { return FromPx(TTF_FontAscent(f)); }
 // 실제 해상도로 만든 그림(글자·버튼)을 화면 좌표 (x, y) 에, 실제 점에 딱 맞춰 그린다 (반 점에 걸려 흐려지지 않게).
@@ -620,6 +660,10 @@ static bool IsDirPath(const std::string &p) {
     struct stat st;
     return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
+static bool IsFilePath(const std::string &p) {
+    struct stat st;
+    return stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
 
 static std::vector<std::string> ListSubdirs(const std::string &dir) {
     std::vector<std::string> out;
@@ -735,7 +779,9 @@ static std::string ThemeTitle(const std::string &folder) {
     return folder;
 }
 
-static void LoadTheme(const std::string &name) {
+static void LoadTheme(const std::string &nameArg) {
+    // 값으로 복사: LoadTheme(gThemeName) (화면 회전·크기 변경 때) 에서 아래 gThemeName.clear() 가 이름까지 지우던 문제
+    const std::string name = nameArg;
     SetStringOverrides(nullptr, nullptr);  // gTheme 를 바꾸기 전에 (문구 표가 사라짐)
     gTheme = Theme();
     gThemeSerial++;
@@ -743,8 +789,15 @@ static void LoadTheme(const std::string &name) {
     gTheme.fitKey = LayoutFitKey(gOutAspect);
     std::string base = name.empty() ? "" : gHome + "/themes/" + name;
     if (!base.empty() && !IsDirPath(base)) base.clear();
-    // 화면비에 맞는 구성: 정사각이면 layout_1x1.txt (또는 내장 1:1), 16:10·4:3 등은 layout.txt 를 폭에 맞춤
+    // 화면비에 맞는 구성: 정사각이면 layout_1x1.txt (또는 내장 1:1), 4:3 근처는 layout_4x3.txt, 세로는 layout_9x16.txt,
+    // 그 밖(16:10 등)은 layout.txt 를 폭에 맞춤
     LayoutLoadFit(gTheme.layout, base, gOutAspect, gTheme.layoutFile);
+    // 세로 화면은 세로 구성이 있는 테마에서만 (v1.7): 없는 테마로 바꾸면 가로로 돌아감
+    {
+        static int lastPortrait = -1;
+        int want = (!base.empty() && IsFilePath(base + "/layout_9x16.txt")) ? 1 : 0;
+        if (want != lastPortrait) { lastPortrait = want; plat::SetPortraitAllowed(want == 1); }
+    }
     if (base.empty()) {
         gTheme.layout.custom = false;
         return;
@@ -757,7 +810,8 @@ static void LoadTheme(const std::string &name) {
     SetStringOverrides(&gTheme.layout.strings, &gTheme.layout.stringsEn);
     // layout.txt 의 문제는 테마 폴더의 layout_errors.txt 에 적어 둔다 (문제가 없으면 지움)
     if (gTheme.layout.custom) {
-        std::string ep = base + (gTheme.layoutFile == "layout_1x1.txt" ? "/layout_1x1_errors.txt" : "/layout_errors.txt");
+        std::string lf = gTheme.layoutFile.empty() ? std::string("layout.txt") : gTheme.layoutFile;
+        std::string ep = base + "/" + lf.substr(0, lf.size() - 4) + "_errors.txt";  // layout_1x1.txt -> layout_1x1_errors.txt
         if (gTheme.layout.problems.empty()) {
             remove(ep.c_str());
         } else {
@@ -2906,8 +2960,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
                         }
                         if (t > 0.01f) {
                             SDL_Rect clip = hz ? SDL_Rect{x, e.y - scrH, x1 - x, e.h + scrH * 2} : SDL_Rect{e.x - scrH, x, e.w + scrH * 2, x1 - x};
-                            SDL_RenderSetClipRect(a.r, &clip);
-                            cell(o.second, false, base, sc, (int)(alpha * t));
+                            if (ClipOnScreen(a.r, clip)) cell(o.second, false, base, sc, (int)(alpha * t));
                         }
                         x = x1;
                     }
@@ -2968,8 +3021,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             if (s || fadeW <= 0 || (a0 >= T + fadeW && a1 <= B - fadeW)) {
                 if (!s && (a0 < T || a1 > B)) {  // 흐림 없음: 자리 끝에서 자름
                     SDL_Rect clip = {e.x - 4000, T, e.w + 8000, e.h};
-                    SDL_RenderSetClipRect(a.r, &clip);
-                    cell(idx, s, b, sc, 255);
+                    if (ClipOnScreen(a.r, clip)) cell(idx, s, b, sc, 255);
                     SDL_RenderSetClipRect(a.r, nullptr);
                 } else cell(idx, s, b, sc, 255);
                 return;
@@ -2988,8 +3040,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
                 }
                 if (t > 0.01f) {
                     SDL_Rect clip = {e.x - 4000, y, e.w + 8000, y1 - y};
-                    SDL_RenderSetClipRect(a.r, &clip);
-                    cell(idx, false, b, sc, (int)(255 * t));
+                    if (ClipOnScreen(a.r, clip)) cell(idx, false, b, sc, (int)(255 * t));
                 }
                 y = y1;
             }
@@ -3522,6 +3573,7 @@ static void Render(App &a);
 // 오래 걸리는 작업(내려받기) 도중: 쌓인 입력을 비우며 취소 버튼(B, A·B 를 바꿨으면 A)·뒤로·Esc 가 있었는지
 static bool PollCancel() {
     bool cancel = false;
+    ReplayWindowEvents();
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) cancel = true;
@@ -4332,6 +4384,7 @@ static bool WaitStorageAccess(App &a) {
     bool first = true;
     while (!plat::HasStorageAccess()) {
         bool go = false;
+        ReplayWindowEvents();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) return false;
@@ -4507,6 +4560,7 @@ int main(int argc, char **argv) {
     }
 #endif
     SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+    WindowEventsInit();     // 창을 만들기 전에 (A47)
     OverlayWatchTouches();  // 렌더러를 만들기 전에 (터치의 원래 좌표를 먼저 봐야 함)
     IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG);
     TTF_Init();
@@ -4927,7 +4981,9 @@ int main(int argc, char **argv) {
             int files = 0;
             std::string e;
             progress(0, 1);
-            bool ok = DownloadTheme(gHome + "/themes", kPacks[cur].folder, files, e, progress);
+            // 시험판(버전에 -test): 아직 릴리스에 없는 테마 변경을 시험하도록 APK 에 든 테마를 먼저 푼다
+            bool ok = std::string(CurrentVersion()).find("-test") != std::string::npos && InstallBundledPack(kPacks[cur], files, e) == 1;
+            if (!ok) ok = DownloadTheme(gHome + "/themes", kPacks[cur].folder, files, e, progress);
             if (!ok && e != T("취소했습니다")) {
                 std::string e2;
                 if (InstallBundledPack(kPacks[cur], files, e2) == 1) ok = true;
@@ -5524,6 +5580,7 @@ int main(int argc, char **argv) {
             for (const auto &r : rel) press(swapAB(r.button), false);
         }
         overlayOn = wantOverlay;
+        ReplayWindowEvents();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) running = false;

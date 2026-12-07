@@ -304,6 +304,7 @@ bool HttpDownload(const std::string &url, const std::string &path, std::string &
 void HttpAbort(bool on) { gAbort = on; }
 
 void Finish() {}
+void SetPortraitAllowed(bool) {}
 
 const std::vector<std::string> &LastStart() { return gLastStart; }
 

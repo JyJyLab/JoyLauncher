@@ -144,10 +144,18 @@ const char *LayoutDefaultText();
 // 화면비(가로/세로)에 맞는 구성 읽기 (v1.3.6, 안드로이드):
 //   정사각(0.8~1.25): base/layout_1x1.txt → 없으면 요소를 바꾸지 않은 테마는 내장 1:1 구성, 아니면 1280x720 그대로
 //   가로형(1.25 이상): layout.txt 를 폭 720×화면비(900~1600)에 맞춤 (auto_fit = off 나 canvas 가 있으면 그대로)
-//   세로형: 1280x720 그대로
+//   4:3 근처(1.25~1.45): base/layout_4x3.txt 가 있으면 그것 (960x720 기준, v1.7)
+//   세로형: base/layout_9x16.txt 가 있으면 그것 (720x1280 기준, 높이 맞춤, v1.7), 없으면 1280x720 그대로
 // base: 테마 폴더 ("" = 테마 없음). l.canvasW/H 를 채움 (0 = 1280x720). file: 읽은 파일 이름 ("" = 없음)
 void LayoutLoadFit(Layout &l, const std::string &base, float aspect, std::string &file);
 // 같은 일을 파일 대신 글로 (테마 빌더): mainText = layout.txt 글, sqText = layout_1x1.txt 글 (nullptr = 파일 없음)
-void LayoutLoadFitText(Layout &l, const std::string *mainText, const std::string *sqText, float aspect, std::string &file);
-// 화면비가 바뀌어 다시 읽어야 하는지 비교용: -1 정사각 / 0 세로형 / 그 밖 = 캔버스 폭
+//   (v1.7) text4x3 = layout_4x3.txt 글 (화면비 1.25~1.45 에서 layout.txt 대신), text9x16 = layout_9x16.txt 글 (세로)
+void LayoutLoadFitText(Layout &l, const std::string *mainText, const std::string *sqText, float aspect, std::string &file,
+                       const std::string *text4x3 = nullptr, const std::string *text9x16 = nullptr);
+// 세로 구성(720x1280 기준)을 높이 h 에 맞춘다 (세로 좌표 비례, 목록 줄·격자 행 수)
+void LayoutFitHeight(Layout &l, int h);
+// LayoutFitKey 값 판별: 세로 / 4:3 근처
+bool LayoutFitPortrait(int key);
+bool LayoutFit4x3(int key);
+// 화면비가 바뀌어 다시 읽어야 하는지 비교용: -1 정사각 / -1100~-1700 세로형(-높이, v1.7) / 그 밖 = 캔버스 폭
 int LayoutFitKey(float aspect);

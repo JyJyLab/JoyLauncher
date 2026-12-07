@@ -477,6 +477,14 @@ void HttpAbort(bool on) {
     Failed(env);
 }
 
+void SetPortraitAllowed(bool on) {
+    JNIEnv *env = Env();
+    jmethodID m = Method(env, "setPortraitAllowed", "(Z)V");
+    if (!m) return;
+    env->CallStaticVoidMethod(gCls, m, (jboolean)on);
+    Failed(env);
+}
+
 void Finish() {
     JNIEnv *env = Env();
     jmethodID m = Method(env, "finishApp", "()V");

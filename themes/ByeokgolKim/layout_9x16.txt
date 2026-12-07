@@ -1,0 +1,171 @@
+# 벽골김씨테마 (ByeokgolKim) — 세로 화면(9:16) 구성 (Joy Launcher 안드로이드판) — 세로 화면(9:16, 휴대폰 세로) 구성. 좌표 기준 720x1280
+# tools/make_portrait_layouts.py 로 만든 파일 (안드로이드판 v1.7 부터 읽음, 스위치판·이전 버전은 무시)
+# 스위치판·이전 버전은 이 파일을 읽지 않음. 설명: docs/테마_레이아웃.md 12-1-3
+
+[theme]
+requires = 1.6.3
+font = fonts/regular.ttf
+font_bold = fonts/NotoSansKR-Bold.otf
+color.text = #000000
+color.dim = #000000
+color.accent = #000000
+color.menu = #26262cf2
+color.menu_border = #d2d2d8
+color.menu_title = #ffffff
+color.menu_text = #ececf0
+color.menu_dim = #a8a8b0
+color.menu_select = #54545e
+color.menu_select_text = #ffffff
+anim_ms = 197
+bg_fade_ms = 444
+transition = fade
+
+# ---------------------------------------------------------------- 카테고리 화면: 기종 카드 격자 3x2
+[categories.background]
+fallback = backgrounds/default.jpg
+alpha = 255
+dim = 33
+rect = 0,0,720,1280
+
+fit = cover
+[categories.topbar]
+visible = off
+
+[categories.bottombar]
+visible = off
+
+[categories.preview]
+visible = off
+
+[categories.applet]
+visible = off
+
+[categories.battery]
+rect = 600,30,96,20
+
+[categories.title]
+text = {category}
+size = 34
+rect = 160,34,400,0
+color = #484545
+font = bold
+logo = off
+
+[categories.count]
+type = text
+text = {games} GAMES
+size = 22
+font = bold
+color = #000000
+rect = 160,80,400,0
+align = center
+
+[categories.position]
+type = text
+text = {index} / {count}
+size = 20
+font = bold
+color = #000000
+rect = 24,36,0,0
+
+[categories.list]
+style = grid
+scroll_mode = edge
+rect = 40,140,640,1040
+columns = 3
+rows = 4
+gap = 24,28
+card = ui/card.png
+card_grow = 6
+selector = ui/selector.png
+selector_grow = 3
+selected_scale = 1.06
+size = 22
+color = #303038
+selected_color = #101014
+
+[categories.hint]
+size = 20
+color = #595959
+rect = 360,1228,0,0
+align = center
+
+# ---------------------------------------------------------------- 게임 화면: 위 사진·정보 + 아래 목록 판
+[games.background]
+fallback = backgrounds/default.jpg
+rect = 0,0,720,1280
+
+fit = cover
+[games.topbar]
+visible = off
+
+[games.bottombar]
+visible = off
+
+[games.applet]
+visible = off
+
+[games.battery]
+rect = 600,20,96,20
+
+[games.title]
+rect = 160,48,400,0
+logo_rect = 170,16,380,80
+color = #ffffff
+
+[games.prev]
+rect = 24,60,0,0
+color = #ffffff
+
+[games.pager]
+rect = 516,60,180,0
+color = #ffffff
+
+[games.media]
+rect = 24,116,672,378
+
+[games.info]
+rect = 24,506,672,170
+title_color = #ffffff
+color = #ffffff
+title_size = 24
+size = 18
+desc_size = 17
+
+[games.panel]
+type = rect
+rect = 0,690,720,520
+color = #ececeef0
+z = 20
+
+[games.list]
+rect = 24,698,672,500
+rows = 11
+row_height = 44
+size = 24
+text_offset = 18
+color = #505058
+selected_color = #101014
+selection = #00000026
+
+[games.list.rule]
+type = rect
+rect = 0,43,0,1
+color = #00000022
+z = -1
+
+[games.counter]
+rect = 24,1236,0,0
+align = left
+color = #ffffff
+size = 17
+
+[games.hint]
+size = 15
+color = #ffffff
+rect = 420,1238,0,0
+align = center
+
+[strings]
+hint.games = [A] 실행 [B] 카테고리 [L][R] 이동 [ZL][ZR] 페이지 [-] 즐겨찾기 [X] BGM [Y] 옵션
+hint.categories = [A] 열기 [B] 종료 [X] BGM [Y] 옵션

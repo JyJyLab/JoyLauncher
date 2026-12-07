@@ -81,6 +81,8 @@ std::string InstallApk(const std::string &apkPath);
 
 // 런처 끝내기 (안드로이드: 액티비티 닫기)
 void Finish();
+// 화면 방향 (v1.7): true = 기기 방향을 따름(세로 허용, 시스템 회전 잠금 존중), false = 가로 고정. 테마에 layout_9x16.txt 가 있을 때만 true
+void SetPortraitAllowed(bool on);
 
 // 데스크톱 시험판 전용: 마지막으로 실행하려던 인텐트 인자 (안드로이드에서는 빈 값)
 const std::vector<std::string> &LastStart();

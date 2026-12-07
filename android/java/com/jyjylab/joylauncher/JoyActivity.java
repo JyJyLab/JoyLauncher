@@ -728,6 +728,17 @@ public class JoyActivity extends SDLActivity {
         httpAbort = on;
     }
 
+    // 화면 방향 (v1.7): 세로 구성(layout_9x16.txt)이 있는 테마만 기기 방향을 따름 (시스템 회전 잠금 존중), 아니면 가로 고정
+    public static void setPortraitAllowed(final boolean on) {
+        self.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                self.setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                                                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            }
+        });
+    }
+
     public static void finishApp() {
         self.runOnUiThread(new Runnable() {
             @Override
