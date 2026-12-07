@@ -78,7 +78,7 @@ struct Builder {
     std::string bulkSet;
     uintmax_t themeSize = 0;
     Uint32 sizeAt = 0;
-    // 화면비 미리보기 (안드로이드판): 0 16:9 · 1 16:10 · 2 4:3 · 3 1:1
+    // 화면비 미리보기 (안드로이드판): 0 16:9 · 1 16:10 · 2 4:3 · 3 1:1 · 4 9:16 세로
     int aspect = 0;
     // 미리보기 플랫폼: 0 스위치 · 1 안드로이드 · 2 안드로이드 (Xbox 계열 패드, [+][-] → START·SELECT)
     // 보이는 글·버튼 이름만 바뀜. 테마 파일은 하나 (빌더 테마는 두 판 공통 — 기본 수칙)
@@ -86,7 +86,7 @@ struct Builder {
     bool compatReq = false;               // 다음 프레임에 공통 점검
     std::vector<std::string> compat;      // 공통 점검 결과
     bool compatDone = false;
-    bool sqEdit = false;   // 1:1 에서 layout_1x1.txt 를 편집 중 (doc = 그 파일, mainText = layout.txt)
+    bool sqEdit = false;   // 4:3·1:1·9:16 에서 그 화면비 구성 파일(layout_4x3·1x1·9x16.txt)을 편집 중 (doc = 그 파일, mainText = layout.txt)
     std::string mainText;
     std::string tabReq;   // 처음 열 아래 탭 (시험용 --panel)
     bool assetUser = false;  // 그림 넣을 곳: false 테마 / true 내 그림 폴더 (work/categories, 모든 테마 공통)
@@ -147,31 +147,39 @@ static void Thumb(const std::string &path, float box) {
 // 화면 구성 반영은 다음 프레임 처음에 (그리는 도중에 다시 읽으면 레이어·속성 창이 들고 있는 요소가 사라져 꺼짐)
 static bool gApplyPending = false, gReloadPending = false;
 static void Apply() { gApplyPending = true; }
-static std::string SquarePath() { return ThemeDir() + "/layout_1x1.txt"; }
-// 지금 문서를 미리보기에 (1:1 이면 layout_1x1.txt 도 함께)
-static void ApplyNow() {
-    if (B.sqEdit) {
-        std::string sq = B.doc.Str();
-        JoySetLayoutText(B.mainText, &sq);
-        return;
-    }
-    std::string sq;
-    bool hs = B.aspect == 3 && !B.theme.empty() && ReadFile(SquarePath(), sq);
-    JoySetLayoutText(B.doc.Str(), hs ? &sq : nullptr);
+// 화면비별 구성 파일 (안드로이드판): 4:3 → layout_4x3.txt, 1:1 → layout_1x1.txt, 9:16 세로 → layout_9x16.txt, 나머지 = 없음 (layout.txt)
+static const char *VariantFile(int aspect) {
+    return aspect == 2 ? "layout_4x3.txt" : aspect == 3 ? "layout_1x1.txt" : aspect == 4 ? "layout_9x16.txt" : "";
 }
+static std::string VariantPath(int aspect) { return ThemeDir() + "/" + VariantFile(aspect); }
+// 구성 파일 글: 지금 편집 중인 화면비면 문서, 아니면 디스크
+static bool VariantText(int aspect, std::string &out) {
+    if (B.sqEdit && B.aspect == aspect) { out = B.doc.Str(); return true; }
+    return !B.theme.empty() && ReadFile(VariantPath(aspect), out);
+}
+// 화면비 aspect 로 미리보기 구성 적용 (네 구성 파일을 모두 넘기고 고르는 것은 런처와 같은 코드)
+static void ApplyLayoutFor() {
+    std::string main = B.sqEdit ? B.mainText : B.doc.Str(), t43, sq, t916;
+    bool h43 = VariantText(2, t43), hs = VariantText(3, sq), h916 = VariantText(4, t916);
+    JoySetLayoutText(main, hs ? &sq : nullptr, h43 ? &t43 : nullptr, h916 ? &t916 : nullptr);
+}
+// 지금 문서를 미리보기에
+static void ApplyNow() { ApplyLayoutFor(); }
 // 공통 점검: 네 화면비(스위치 16:9, 안드로이드 16:10·4:3·1:1)에서 그려 보고 화면 밖으로 나간 요소를 찾는다
 static void CompatCheckNow() {
     B.compat.clear();
     B.compatDone = true;
     if (B.theme.empty()) return;
-    std::string main = B.sqEdit ? B.mainText : B.doc.Str(), sq;
-    bool hasSq = B.sqEdit ? (sq = B.doc.Str(), true) : ReadFile(SquarePath(), sq);
-    static const float asp[] = {1280.0f / 720.0f, 1.6f, 4.0f / 3.0f, 1.0f};
-    static const char *nm[] = {"16:9 (스위치·안드로이드)", "16:10 (안드로이드)", "4:3 (안드로이드)", "1:1 (안드로이드)"};
+    std::string tmp;
+    bool hasSq = VariantText(3, tmp), has43 = VariantText(2, tmp), has916 = VariantText(4, tmp);
+    static const float asp[] = {1280.0f / 720.0f, 1.6f, 4.0f / 3.0f, 1.0f, 9.0f / 16.0f, 9.0f / 20.0f};
+    static const char *nm[] = {"16:9 (스위치·안드로이드)", "16:10 (안드로이드)", "4:3 (안드로이드)", "1:1 (안드로이드)", "9:16 세로 (안드로이드)",
+                               "9:20 세로 (안드로이드 긴 화면)"};
     SDL_Texture *old = SDL_GetRenderTarget(B.r);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
+        if (i >= 4 && !has916) continue;  // 세로 구성이 없는 테마는 런처가 가로로 고정
         JoySetAspect(asp[i]);
-        JoySetLayoutText(main, i == 3 && hasSq ? &sq : nullptr);
+        ApplyLayoutFor();
         int cw, ch;
         JoyCanvas(cw, ch);
         SDL_Texture *t = SDL_CreateTexture(B.r, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, cw, ch);
@@ -185,6 +193,7 @@ static void CompatCheckNow() {
                 if (r.w <= 0 || r.h <= 0) continue;
                 // 목록(캐러셀 양옆 칸 등)은 화면 밖까지 이어지는 것이 정상
                 if (kv.first.size() >= 5 && kv.first.compare(kv.first.size() - 5, 5, ".list") == 0) continue;
+                if (kv.first.find(".list.") != std::string::npos) continue;  // 목록 칸 안 요소(칸 이름 등)도 칸을 따라 화면 밖으로 이어짐
                 int over = 0;  // 4 점 넘게 밖으로 나가면 (글자 그림자·테두리 정도는 봐 줌)
                 over = std::max({over, -r.x, -r.y, r.x + r.w - cw, r.y + r.h - ch});
                 if (over > 4) bad.insert(kv.first);
@@ -196,6 +205,8 @@ static void CompatCheckNow() {
     }
     for (const auto &m : JoyContrastIssues()) B.compat.push_back("대비: " + m);
     if (!hasSq) B.compat.push_back("안내: layout_1x1.txt 없음 → 안드로이드 정사각 화면은 내장 1:1 구성으로 보임 (화면비 1:1 에서 \"1:1 구성 만들기\")");
+    if (!has43) B.compat.push_back("안내: layout_4x3.txt 없음 → 안드로이드 4:3 화면은 layout.txt 를 폭에 맞춰 씀 (화면비 4:3 에서 \"4:3 구성 만들기\")");
+    if (!has916) B.compat.push_back("안내: layout_9x16.txt 없음 → 안드로이드에서 세로로 돌려도 가로 고정 (화면비 9:16 에서 \"세로 구성 만들기\")");
     bool hb = false, af = false;
     for (const char *k : {"icons", "backgrounds", "logos"})
         for (const auto &f : ListDir(ThemeDir() + "/" + k, false)) {
@@ -224,7 +235,7 @@ static void FlushApply() {
 }
 static void SaveFiles() {
     if (B.theme.empty()) return;
-    WriteFile(ThemeDir() + (B.sqEdit ? "/layout_1x1.txt" : "/layout.txt"), B.doc.Str());
+    WriteFile(B.sqEdit ? VariantPath(B.aspect) : ThemeDir() + "/layout.txt", B.doc.Str());
     WriteFile(ThemeDir() + "/theme.txt", B.ttxt.Str());
 }
 static void PushUndo() {
@@ -270,7 +281,7 @@ static void OpenTheme(const std::string &name) {
     B.sel.clear();
     JoyLoadTheme(name);
     gReloadPending = false;
-    if (B.aspect == 3) EnterSquareEdit();  // 1:1 미리보기 중이면 그 테마의 layout_1x1.txt 를 편집 (없으면 그대로)
+    if (*VariantFile(B.aspect)) EnterSquareEdit();  // 4:3·1:1·9:16 미리보기 중이면 그 테마의 화면비 구성 파일을 편집 (없으면 그대로)
     ApplyNow();
     gApplyPending = false;
     B.sizeAt = 0;
@@ -1169,11 +1180,12 @@ static std::string CurrentSystemId() {
     return Lower(cols[c].shortName.empty() ? cols[c].name : cols[c].shortName);
 }
 // ---------------------------------------------------------------- 화면비 미리보기 (안드로이드판)
-static const float kAspects[] = {1280.0f / 720.0f, 1.6f, 4.0f / 3.0f, 1.0f};
-static const char *kAspectNames[] = {"16:9 (공통)", "16:10 (안드로이드)", "4:3 (안드로이드)", "1:1 (안드로이드)"};
+static const float kAspects[] = {1280.0f / 720.0f, 1.6f, 4.0f / 3.0f, 1.0f, 9.0f / 16.0f};
+static const char *kAspectNames[] = {"16:9 (공통)", "16:10 (안드로이드)", "4:3 (안드로이드)", "1:1 (안드로이드)", "9:16 세로 (안드로이드)"};
+static const int kAspectCount = 5;
 static void EnterSquareEdit() {
     std::string sq;
-    if (B.sqEdit || B.theme.empty() || !ReadFile(SquarePath(), sq)) return;
+    if (B.sqEdit || B.theme.empty() || !*VariantFile(B.aspect) || !ReadFile(VariantPath(B.aspect), sq)) return;
     SaveFiles();
     B.mainText = B.doc.Str();
     B.doc.Parse(sq);
@@ -1195,14 +1207,20 @@ static void SetAspect(int i) {
     LeaveSquareEdit();
     B.aspect = i;
     JoySetAspect(kAspects[i]);
-    if (i == 3) EnterSquareEdit();
+    if (*VariantFile(i)) EnterSquareEdit();
     B.sel.clear();
     Apply();
 }
-// 1:1 구성 만들기: layout.txt 의 [theme]·[names]·[strings] 를 옮기고 canvas = 720x720 (요소는 내장 1:1 구성에서 시작)
-static void CreateSquare() {
-    if (B.theme.empty()) return;
-    std::string main = B.doc.Str(), out = "# 정사각 화면(1:1) 구성 — 안드로이드판에서 화면 가로/세로 0.8~1.25 일 때 layout.txt 대신 씀. 좌표 720x720\n";
+// 화면비 구성 만들기 (지금 화면비 B.aspect): layout.txt 의 [theme]·[names]·[strings] 를 옮김. 요소는 내장 구성에서 시작
+//   1:1 = canvas 720x720 (내장 1:1 구성), 4:3 = 960x720 기준 (내장 구성을 960 폭에 맞춘 것, canvas 를 적지 않아 4:3 근처 화면에 자동 맞춤),
+//   9:16 = 720x1280 기준 (내장 1:1 구성을 위에 두고, canvas 를 적지 않아 긴 화면은 위·아래 띠 고정·사이 늘림)
+static void CreateVariant() {
+    if (B.theme.empty() || !*VariantFile(B.aspect)) return;
+    const int a = B.aspect;
+    std::string main = B.doc.Str();
+    std::string out = a == 3 ? "# 정사각 화면(1:1) 구성 — 안드로이드판에서 화면 가로/세로 0.8~1.25 일 때 layout.txt 대신 씀. 좌표 720x720\n"
+                      : a == 2 ? "# 4:3 화면 구성 — 안드로이드판(v1.7~)에서 화면 가로/세로 1.25~1.45 일 때 layout.txt 대신 씀. 좌표 960x720\n"
+                               : "# 세로 화면 구성 — 안드로이드판(v1.7~)에서 휴대폰을 세로로 돌렸을 때 씀 (이 파일이 있는 테마만 세로 허용). 좌표 720x1280\n";
     std::istringstream in(main);
     std::string line, sec;
     bool keep = false, wroteCanvas = false;
@@ -1213,16 +1231,20 @@ static void CreateSquare() {
             sec = Lower(t);
             keep = sec == "[theme]" || sec == "[names]" || sec == "[strings]" || sec == "[strings.en]";
             if (keep) out += "\n" + t + "\n";
-            if (sec == "[theme]") { out += "canvas = 720x720\n"; wroteCanvas = true; }
+            if (sec == "[theme]") {
+                if (a == 3) out += "canvas = 720x720\n";
+                if (a != 3) out += "requires = 1.7.0\n";
+                wroteCanvas = true;
+            }
             continue;
         }
-        if (keep && !t.empty() && Lower(t).rfind("canvas", 0) != 0) out += t + "\n";
+        if (keep && !t.empty() && Lower(t).rfind("canvas", 0) != 0 && (a == 3 || Lower(t).rfind("requires", 0) != 0)) out += t + "\n";
     }
-    if (!wroteCanvas) out = "[theme]\ncanvas = 720x720\n" + out;
-    WriteFile(SquarePath(), out);
+    if (!wroteCanvas) out = std::string(a == 3 ? "[theme]\ncanvas = 720x720\n" : "[theme]\nrequires = 1.7.0\n") + out;
+    WriteFile(VariantPath(a), out);
     EnterSquareEdit();
     Apply();
-    Status("1:1 구성 만듦: layout_1x1.txt (요소는 내장 1:1 구성에서 시작)");
+    Status(std::string(a == 3 ? "1:1" : a == 2 ? "4:3" : "세로") + " 구성 만듦: " + VariantFile(a) + " (요소는 내장 구성에서 시작)");
 }
 
 static const char *kPlatformNames[] = {"스위치", "안드로이드", "안드로이드 Xbox 패드"};
@@ -1245,26 +1267,27 @@ static void Canvas() {
     ImGui::SameLine();
     ImGui::SetNextItemWidth(150);
     if (ImGui::BeginCombo("화면비", kAspectNames[B.aspect])) {
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < kAspectCount; i++)
             if (ImGui::Selectable(kAspectNames[i], i == B.aspect) && i != B.aspect) {
                 SetAspect(i);
-                if (i != 0 && B.platform == 0) SetPlatform(1);  // 16:10·4:3·1:1 은 안드로이드 화면
+                if (i != 0 && B.platform == 0) SetPlatform(1);  // 16:10·4:3·1:1·9:16 은 안드로이드 화면
             }
         ImGui::EndCombo();
     }
-    bool editable = B.aspect == 0 || B.sqEdit;  // 16:10·4:3 은 layout.txt 를 폭에 맞춘 결과 (끌기 편집은 16:9 에서)
-    if (B.aspect == 1 || B.aspect == 2) {
+    bool editable = B.aspect == 0 || B.sqEdit;  // 16:10 과 구성 파일이 없는 4:3 은 layout.txt 를 폭에 맞춘 결과 (끌기 편집은 16:9 에서)
+    if (B.aspect == 1) {
         ImGui::SameLine();
         ImGui::TextDisabled("자동 맞춤 (끌기는 16:9)");
-    } else if (B.aspect == 3) {
+    } else if (B.aspect >= 2) {
         ImGui::SameLine();
-        if (B.sqEdit) ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "layout_1x1.txt 편집");
+        if (B.sqEdit) ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "%s 편집", VariantFile(B.aspect));
         else {
             int cw, ch;
             JoyCanvas(cw, ch);
-            ImGui::TextDisabled(cw == ch ? "내장 1:1" : "16:9 그대로");
+            ImGui::TextDisabled(B.aspect == 2 ? "자동 맞춤 (끌기는 16:9)" : B.aspect == 3 ? (cw == ch ? "내장 1:1" : "16:9 그대로") : "세로 구성 없음 → 가로 고정");
             ImGui::SameLine();
-            if (!B.theme.empty() && ImGui::Button("1:1 구성 만들기")) CreateSquare();
+            const char *lbl = B.aspect == 2 ? "4:3 구성 만들기" : B.aspect == 3 ? "1:1 구성 만들기" : "세로 구성 만들기";
+            if (!B.theme.empty() && ImGui::Button(lbl)) CreateVariant();
         }
     }
     ImGui::SameLine();
@@ -3022,7 +3045,7 @@ int main(int argc, char **argv) {
         else if (a == "--games") B.games = true;
         else if (a == "--platform" && i + 1 < argc) platformArg = atoi(argv[++i]);  // 시험: 미리보기 0 스위치 · 1 안드로이드 · 2 안드로이드 Xbox 패드
         else if (a == "--compat") compatArg = true;  // 시험: 공통 점검 결과를 출력
-        else if (a == "--aspect" && i + 1 < argc) aspectArg = atoi(argv[++i]);  // 시험: 화면비 미리보기 0 16:9 · 1 16:10 · 2 4:3 · 3 1:1
+        else if (a == "--aspect" && i + 1 < argc) aspectArg = atoi(argv[++i]);  // 시험: 화면비 미리보기 0 16:9 · 1 16:10 · 2 4:3 · 3 1:1 · 4 9:16 세로
         else if (a == "--tab" && i + 1 < argc) B.assetKind = argv[++i];
         else if (a == "--panel" && i + 1 < argc) B.tabReq = argv[++i];
         else if (a == "--wizard" && i + 1 < argc) wizArg = atoi(argv[++i]);  // 시험: 마법사 단계
@@ -3065,12 +3088,12 @@ int main(int argc, char **argv) {
     LoadFtpSettings();
     if (!openName.empty() && IsDir(B.home + "/themes/" + openName)) OpenTheme(openName);
     if (platformArg > 0 && platformArg < 3) SetPlatform(platformArg);
-    if (aspectArg > 0 && aspectArg < 4) SetAspect(aspectArg);
+    if (aspectArg > 0 && aspectArg < kAspectCount) SetAspect(aspectArg);
     if (compatArg) {
         B.winTheme = true;
         B.compatReq = true;
     }
-    else {
+    else if (B.theme.empty()) {  // --theme 로 연 테마가 없을 때만 첫 테마
         auto ts = ListDir(B.home + "/themes", true);
         if (!ts.empty()) OpenTheme(ts[0]);
     }

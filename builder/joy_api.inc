@@ -59,10 +59,10 @@ void JoySetAspect(float aspect) { gBAspect = aspect; }
 void JoyCanvas(int &w, int &h) { w = W; h = H; }
 const std::string &JoyLayoutFile() { return gBLayoutFile; }
 
-void JoySetLayoutText(const std::string &text, const std::string *square) {
+void JoySetLayoutText(const std::string &text, const std::string *square, const std::string *t4x3, const std::string *t9x16) {
     std::string oldFont = gTheme.layout.font, oldBold = gTheme.layout.fontBold;
     SetStringOverrides(nullptr, nullptr);
-    LayoutLoadFitText(gTheme.layout, &text, square, gBAspect, gBLayoutFile);
+    LayoutLoadFitText(gTheme.layout, &text, square, gBAspect, gBLayoutFile, t4x3, t9x16);
     int cw = gTheme.layout.canvasW > 0 ? gTheme.layout.canvasW : 1280, ch = gTheme.layout.canvasH > 0 ? gTheme.layout.canvasH : 720;
     if (cw != W || ch != H) {  // 캔버스 크기가 바뀜: 화면 전환용 그림을 새 크기로
         W = cw;
