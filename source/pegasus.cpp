@@ -467,7 +467,7 @@ const std::vector<System> &Systems() {
         {"PC-FX", {"pcfx"}, {}, {"mednafen_pcfx"}},
         // 1.8 (#54): RetroArch 코어가 있으면 실행하는 기종 (코어가 없으면 목록에 안 나옴)
         {"SG-1000", {"sg1000", "sg1"}, {"sg", "zip", "7z"}, {"genesis_plus_gx", "gearsystem"}},
-        {"아타리 2600", {"atari2600", "a2600", "2600"}, {"a26", "bin", "zip", "7z"}, {"stella", "stella2014"}},
+        {"아타리 2600", {"atari2600", "a2600", "2600"}, {"a26", "bin", "zip", "7z"}, {"stella", "stella2023", "stella2014", "tia"}},
         {"아타리 5200", {"atari5200", "a5200", "5200"}, {"a52", "bin", "zip", "7z"}, {"a5200", "atari800"}},
         {"아타리 7800", {"atari7800", "a7800", "7800"}, {"a78", "bin", "zip", "7z"}, {"prosystem"}},
         {"아타리 재규어", {"atarijaguar", "jaguar"}, {"j64", "jag", "zip"}, {"virtualjaguar"}},
