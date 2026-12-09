@@ -3336,10 +3336,11 @@ static void RenderThemePick(App &a) {
         std::string name = a.themeDelAsk < (int)a.themeTitles.size() && !a.themeTitles[a.themeDelAsk].empty() ? a.themeTitles[a.themeDelAsk]
                                                                                                              : a.themeList[a.themeDelAsk];
         Fill(a, 0, 0, W, H, {0, 0, 0, 120});
-        NoticeBox(a, m, (W - PopW(800)) / 2, 270, PopW(800), 170, {120, 40, 40, 245});
-        DrawText(a, a.fList, Fmt(T("'%s' 테마를 지울까요?"), name.c_str()), W / 2, 296, kWhite, PopW(800) - 40, 1, 0, 0, kScrollMsg);
-        DrawText(a, a.fInfo, Fmt(T("/JoyLauncher/themes/%s 폴더가 삭제됩니다"), a.themeList[a.themeDelAsk].c_str()), W / 2, 344, kWhite, PopW(800) - 40, 1);
-        DrawText(a, a.fInfo, PadHint(T("[A] 삭제   [B] 취소")), W / 2, 392, kAccent, 0, 1);
+        int dy = (H - 170) / 2;  // 화면 가운데 (세로 화면 포함)
+        NoticeBox(a, m, (W - PopW(800)) / 2, dy, PopW(800), 170, {120, 40, 40, 245});
+        DrawText(a, a.fList, Fmt(T("'%s' 테마를 지울까요?"), name.c_str()), W / 2, dy + 26, kWhite, PopW(800) - 40, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, Fmt(T("/JoyLauncher/themes/%s 폴더가 삭제됩니다"), a.themeList[a.themeDelAsk].c_str()), W / 2, dy + 74, kWhite, PopW(800) - 40, 1);
+        DrawText(a, a.fInfo, PadHint(T("[A] 삭제   [B] 취소")), W / 2, dy + 122, kAccent, 0, 1);
     }
 }
 
@@ -3487,9 +3488,10 @@ static void RenderFtp(App &a) {
 // 종료 확인
 static void RenderExitAsk(App &a) {
     MenuStyle m = Menu();
-    MenuPanel(a, m, (W - PopW(600)) / 2, 270, PopW(600), 160);
-    DrawText(a, a.fBig, T("런처를 종료합니다"), W / 2, 300, m.text, PopW(600) - 40, 1);
-    DrawText(a, a.fInfo, PadHint(T("[A] 종료   [B] 돌아가기")), W / 2, 372, m.dim, PopW(600) - 40, 1);
+    int py = (H - 160) / 2;  // 화면 가운데 (세로 화면 포함)
+    MenuPanel(a, m, (W - PopW(600)) / 2, py, PopW(600), 160);
+    DrawText(a, a.fBig, T("런처를 종료합니다"), W / 2, py + 30, m.text, PopW(600) - 40, 1);
+    DrawText(a, a.fInfo, PadHint(T("[A] 종료   [B] 돌아가기")), W / 2, py + 102, m.dim, PopW(600) - 40, 1);
 }
 
 // 롬 폴더 고르기 창
@@ -3733,7 +3735,7 @@ static void Render(App &a) {
         std::vector<std::string> lines;
         std::stringstream ss(a.message);
         for (std::string l; std::getline(ss, l, '\n');) lines.push_back(l);
-        int n = std::max(1, (int)lines.size()), lh = 40, boxH = 100 + n * lh, top = 350 - boxH / 2;
+        int n = std::max(1, (int)lines.size()), lh = 40, boxH = 100 + n * lh, top = H / 2 - 10 - boxH / 2;  // 화면 가운데 (세로 화면 포함)
         Fill(a, 0, 0, W, H, {0, 0, 0, 120});
         NoticeBox(a, Menu(), (W - PopW(800)) / 2, top, PopW(800), boxH, a.messageColor);
         for (int i = 0; i < (int)lines.size(); i++)
@@ -3745,7 +3747,7 @@ static void Render(App &a) {
         std::stringstream ss(a.message);
         for (std::string l; std::getline(ss, l, '\n');) lines.push_back(l);
         int n = std::max(1, (int)lines.size()), lh = 40;
-        int boxH = 50 + n * lh, top = 345 - boxH / 2;
+        int boxH = 50 + n * lh, top = H / 2 - 15 - boxH / 2;  // 화면 가운데 (세로 화면 포함)
         NoticeBox(a, Menu(), (W - PopW(800)) / 2, top, PopW(800), boxH, a.messageColor);
         for (int i = 0; i < n; i++)
             DrawText(a, a.fList, lines[i], W / 2, top + 30 + i * lh - (n > 1 ? 5 : 0), kWhite, PopW(800) - 40, 1, 0, 0, kScrollMsg);
@@ -4901,8 +4903,9 @@ int main(int argc, char **argv) {
     auto showBusy = [&](const std::string &text) {
         Render(a);
         MenuStyle m = Menu();
-        MenuPanel(a, m, (W - PopW(800)) / 2, 300, PopW(800), 90, 0);
-        DrawText(a, a.fList, text, W / 2, 330, m.text, PopW(800) - 40, 1, 0, 0, kScrollMsg);
+        int pw = PopW(800), py = (H - 90) / 2;  // 화면 가운데 (세로 화면 포함)
+        MenuPanel(a, m, (W - pw) / 2, py, pw, 90, 0);
+        DrawText(a, a.fList, text, W / 2, py + 30, m.text, pw - 40, 1, 0, 0, kScrollMsg);
         SDL_RenderPresent(a.r);
     };
     auto modal = [&](const std::string &text, bool ok) {
@@ -4916,12 +4919,18 @@ int main(int argc, char **argv) {
         bool cancel = PollCancel();
         if (SDL_GetTicks() - lastDraw >= 100 || part >= 1.0) {
             lastDraw = SDL_GetTicks();
+            bool upd = a.updLink;  // 받는 동안은 업데이트 창을 숨기고 진행 상자만 (글자 겹침 방지)
+            a.updLink = false;
             Render(a);
+            a.updLink = upd;
+            Fill(a, 0, 0, W, H, {0, 0, 0, 120});
             MenuStyle m = Menu();
-            MenuPanel(a, m, (W - PopW(800)) / 2, 280, PopW(800), 150, 0);
-            DrawText(a, a.fList, title, W / 2, 300, m.text, PopW(800) - 40, 1);
-            ProgressBar(a, m, 280, 350, 720, 14, part);
-            DrawText(a, a.fInfo, PadHint(T("[B] 취소")), W / 2, 380, m.dim, PopW(800) - 40, 1);
+            // 화면 가운데 (세로 화면 포함, v1.7.0): 상자·막대 모두 W·H 기준
+            int pw = PopW(800), py = (H - 150) / 2, bw = pw - 80;
+            MenuPanel(a, m, (W - pw) / 2, py, pw, 150, 0);
+            DrawText(a, a.fList, title, W / 2, py + 20, m.text, pw - 40, 1, 0, 0, kScrollMsg);
+            ProgressBar(a, m, (W - bw) / 2, py + 70, bw, 14, part);
+            DrawText(a, a.fInfo, PadHint(T("[B] 취소")), W / 2, py + 100, m.dim, pw - 40, 1);
             SDL_RenderPresent(a.r);
         }
         return !cancel;
