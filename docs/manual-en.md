@@ -149,7 +149,7 @@ Other notes:
 - The launcher starts the **core file directly with the ROM**, not through the RetroArch app (each Switch RetroArch core is a full RetroArch nro).
 - With the distributed RetroArch this covers arcade (FBNeo, MAME 2003-Plus, MAME 2010), SFC, FC, GB/GBC, GBA, Mega Drive, Master System, Game Gear, PC Engine, WonderSwan, Neo Geo Pocket, PC-98, DOS, MSX, PS1 and more.
 
-**Exception 1 – hidden by default:** NDS, N64, Saturn, Dreamcast and NAOMI/Atomiswave are hidden even with a core, because they are too slow. Remove them from `hide_cores` in `settings.txt` to show them.
+**Nothing hidden (1.8.0+):** with a RetroArch core, NDS, N64, Saturn, Dreamcast and NAOMI/Atomiswave are shown too (hidden by default up to 1.7; an old default left in `settings.txt` is cleared automatically). Atari 2600/5200/7800/Jaguar/ST, ColecoVision, Intellivision, Vectrex, Odyssey 2, 3DO, Neo Geo CD, Pokémon mini, Game & Watch, SG-1000, Commodore 64, Amiga, ZX Spectrum, Amstrad CPC, X68000 and ScummVM are shown when their core is installed. When a system has both a RetroArch core and a standalone emulator, choose in «Emulator assignment» (per system) or «Emulator for this game» (per game). To hide a core, list it in `hide_cores` of `settings.txt` (comma separated).
 NDS is shown and launched with the DraStic Switch port (`/switch/DrasticDS.nro`, DrasticDS_nx) when it is installed. It runs `.nds`, `.zip` and `.rar`; `.7z` is hidden. After a game you return to the launcher through the DrasticDS screen (quit there).
 
 **PS2 · 3DS (1.4.0+):** with NetherSX2 for Switch (`/switch/NetherSX2.nro`) PS2 games (`.chd`, `.iso`, `.cso`, `.zso`...) and with Dekopon (`/switch/dekopon.nro`) 3DS games (`.cci`, `.3ds`, `.cxi`) are shown and launched directly. The system is decided by folder name (`PS2`, `Sony PlayStation 2`, `3DS`) and by the emulator in the list (AetherSX2/NetherSX2/PCSX2 → PS2, Citra/Lime3DS/Azahar... → 3DS). Both run only in title mode (hold **R** while starting a game); hide them with `NetherSX2` / `dekopon` in `hide_cores` of `settings.txt`. In Dekopon press **+ and −** together for its menu.
@@ -160,7 +160,8 @@ NDS is shown and launched with the DraStic Switch port (`/switch/DrasticDS.nro`,
 
 **How the launcher is chosen (1.5.0+).** The Switch version **ignores the emulator named in list files** (launch / altemulator / nro in gamelist.xml or metadata.pegasus.txt) — those are for Android and PC (a deliberate difference from the Android version). Titles, descriptions and images are still read.
 
-1. **Folder exception** — Options (Y) → «ROM & emulator settings» → «ROM folder settings»: a different emulator for that folder only (highest priority)
+0. **Per game (1.8.0+)** — in a game list press Y → «This game» → «Emulator for this game» (highest priority; if that emulator is gone, the next step is used)
+1. **Folder exception** — Options (Y) → «ROM & emulator settings» → «ROM folder settings»: a different emulator for that folder only
 2. **Folder → system** — a system set by hand in the same window, otherwise auto: folder name → parent folder → core name in the list (to judge the system only) → extension
 3. **System → emulator** — «Emulator assignment»: a standalone emulator, RetroArch core or any NRO chosen for that system
 4. **Auto** — the system default (standalone emulator → RetroArch core)
@@ -173,7 +174,11 @@ MAME games use MAME 2003-Plus or MAME 2010, whichever supports the romset.
 - `cores.txt` is no longer used: on first start its `[user]` lines are moved to «Emulator assignment» and the file is renamed `cores.txt.old`.
 - Do not edit `library.cache` by hand.
 
-Every launch is logged in `/JoyLauncher/launch_log.txt` (last 20); the «Launcher chosen by» line shows folder exception / system setting / auto.
+**This game (1.8.0+).** Press **Y** in a game list: «This game: <name>» appears at the top of the options (not for homebrew / installed games).
+- **Emulator for this game**: Not set (folder / system setting) / found emulators / RetroArch cores / choose an NRO. Saved in `/JoyLauncher/game_emu.txt`.
+- **Delete this game's ROM…**: choose «ROM files only» or «ROM + this game's images and video», then press **A** again in the confirmation (cannot be undone). Paired files go too: cue → bin, m3u → discs, gdi → tracks, ccd → img/sub, mds → mdf (inside the ROM folder only). Images / video are deleted only when named like the ROM or inside a folder named like the ROM. Favorites, play count, per-game emulator and the saved list are cleaned; gamelist.xml / metadata.pegasus.txt entries are left (missing files are not listed). Files the Switch cannot open (e.g. non-ASCII names) are not deleted — delete them on a PC.
+
+Every launch is logged in `/JoyLauncher/launch_log.txt` (last 20); the «Launcher chosen by» line shows game setting / folder exception / system setting / auto.
 
 ## 6. Images and video frames
 
@@ -340,7 +345,7 @@ The interface is available in Korean and English. **Auto** (default) follows the
 | `effects` | `on` / `off` (screen effects) |
 | `x_button` | `on` / `off` (X opens the homebrew menu) |
 
-Other files in `/JoyLauncher/`: `homebrew_favorites.txt` holds the nro added to "Homebrew Favorites" (section 9), `favorites.txt` the favorite games, `playcount.txt` play counts per game, `categories.txt` and `categories/` the custom categories and their pictures (section 8), `debug_log.txt` the diagnostic log (start, launch, exit, crash; moved to `debug_log_old.txt` above 512 KB, with `debug_state.txt` as its helper; section 11).
+Other files in `/JoyLauncher/`: `homebrew_favorites.txt` holds the nro added to "Homebrew Favorites" (section 9), `favorites.txt` the favorite games, `game_emu.txt` per-game emulators (1.8.0+), `playcount.txt` play counts per game, `categories.txt` and `categories/` the custom categories and their pictures (section 8), `debug_log.txt` the diagnostic log (start, launch, exit, crash; moved to `debug_log_old.txt` above 512 KB, with `debug_state.txt` as its helper; section 11).
 
 ## 11. Troubleshooting
 

@@ -81,7 +81,8 @@ static const SDL_Color kSel = {70, 70, 96, 255};
 
 // 카테고리 화면 아래쪽 메뉴 (게임 외 항목). 실제로 있는 프로그램만 표시
 enum class MenuAct { Launch, Theme, FtpRecv, Frames, Refresh, Update, Language, Effects, BgmMenu, SoundCommon, SoundTheme, SoundOff, BgmVolume, BgmOrder, BgmNext, HbFav, XButton, PspEmu, N3dsEmu, EmuAssign, FolderSet, InstallHb, RestoreHb, Exit, EdgeFade, EdgeFadeLevel,
-                     CatRom, CatTheme, CatSystem, CatHb };  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창)
+                     CatRom, CatTheme, CatSystem, CatHb,
+                     CatGame, GameEmu, GameDelete, GameDelRom, GameDelAll };  // 이 게임 (#69 실행기 · #70 롬 삭제)  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창)
 struct MenuItem {
     std::string label;
     std::string nro;
@@ -96,6 +97,11 @@ static std::vector<MenuItem> gHbMenu;    // 홈브루 설정: 홈브루 즐겨�
 static std::vector<MenuItem> gThemeMenu; // 테마 설정: 테마 선택 · 화면 효과 · PC에서 테마 받기
 static std::vector<MenuItem> gSysMenu;   // 시스템 설정: BGM · 소리 설정 · X 버튼 · 기본 홈브루 메뉴 설정
 static std::vector<MenuItem> gBgmMenu;  // 옵션 창의 "BGM · 소리 설정" 에서 여는 창
+static std::vector<MenuItem> gGameMenu;  // 이 게임 (게임 목록에서 Y): 실행기 고르기 · 롬 삭제 (#69·#70)
+static std::vector<MenuItem> gDelMenu;   // 롬 삭제 범위: 롬만 · 롬 + 그림·영상
+// 게임 목록에서 옵션을 연 게임 (#69·#70). file 이 비면 "이 게임" 분류 없음
+struct GameCtx { std::string file, title, sys; };
+static GameCtx gGameCtx;
 // 앨범(애플릿)으로 실행됐는지. 애플릿 모드는 쓸 수 있는 메모리가 적어 큰 게임이 느리거나 실행되지 않을 수 있음
 static bool gAppletMode = false;
 static bool gDemo = false;  // 테마 빌더의 데모 창 (--demo): 게임·홈브루 실행 대신 알림, 업데이트 확인 안 함
@@ -189,6 +195,25 @@ static void SaveFavorites() {
     for (const auto &f : gFavSet) o << f << "\n";
 }
 
+// 게임별 실행기 (#69): /JoyLauncher/game_emu.txt (core:<코어> 또는 nro:<경로><TAB>롬 경로)
+static void LoadGameEmus() {
+    std::ifstream in(gHome + "/game_emu.txt");
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        size_t t = line.find('\t');
+        if (line.empty() || line[0] == '#' || t == std::string::npos) continue;
+        SetGameEmu(line.substr(t + 1), line.substr(0, t));
+    }
+}
+static void SaveGameEmus() {
+    std::string path = gHome + "/game_emu.txt";
+    if (GameEmuMap().empty()) { remove(path.c_str()); return; }
+    std::ofstream o(path);
+    o << "# Joy Launcher per-game emulator (value<TAB>rom path)\n";
+    for (const auto &kv : GameEmuMap()) o << kv.second << "\t" << kv.first << "\n";
+}
+
 // 실행 횟수: /JoyLauncher/playcount.txt (횟수<TAB>마지막 실행 시각(유닉스 초)<TAB>롬 경로) — 테마의 {playcount} {lastplayed}
 static unsigned gViewVersion = 1;  // 즐겨찾기·실행 기록이 바뀔 때 +1 (보기 목록 다시 만들기)
 struct PlayStat { int count = 0; long long last = 0; };
@@ -206,13 +231,16 @@ static void LoadPlayCounts() {
         p.last = atoll(line.substr(t1 + 1, t2 - t1 - 1).c_str());
     }
 }
+static void SavePlayCounts() {
+    std::ofstream o(gHome + "/playcount.txt");
+    for (const auto &kv : gPlay) o << kv.second.count << '\t' << kv.second.last << '\t' << kv.first << "\n";
+}
 static void CountPlay(const std::string &file) {
     PlayStat &p = gPlay[file];
     gViewVersion++;
     p.count++;
     p.last = (long long)time(nullptr);
-    std::ofstream o(gHome + "/playcount.txt");
-    for (const auto &kv : gPlay) o << kv.second.count << '\t' << kv.second.last << '\t' << kv.first << "\n";
+    SavePlayCounts();
 }
 
 static void ApplyLanguage() {
@@ -242,6 +270,7 @@ static std::string LanguageLabel() {
     return Fmt(T("언어 / Language: %s"), v.c_str());
 }
 
+static std::string EmuValueLabel(const std::string &sys, const std::string &v);
 static void BuildMenu() {
     const char *onOff[2] = {T("꺼짐 (Off)"), T("켜짐 (On)")};
     HbKind hb = CurrentHbmenu();
@@ -300,8 +329,20 @@ static void BuildMenu() {
     gBgmMenu.push_back({Fmt(T("BGM 볼륨: %d%%"), gBgmVolume), "", MenuAct::BgmVolume});
     gBgmMenu.push_back({gBgmShuffle ? T("BGM 순서: 무작위") : T("BGM 순서: 차례대로"), "", MenuAct::BgmOrder});
     if (bgmMode && BgmCountIn(BgmDir(gSound)) > 0) gBgmMenu.push_back({T("다음 곡"), "", MenuAct::BgmNext});
+    // 이 게임 (#69·#70)
+    gGameMenu.clear();
+    gDelMenu.clear();
+    if (!gGameCtx.file.empty()) {
+        std::string v = GetGameEmu(gGameCtx.file);
+        gGameMenu.push_back({Fmt(T("이 게임 실행기: %s"), v.empty() ? T("지정 없음 (폴더·기종 설정 따름)") : EmuValueLabel(gGameCtx.sys, v).c_str()),
+                             "", MenuAct::GameEmu, !v.empty()});
+        gGameMenu.push_back({T("이 게임 롬 삭제…"), "", MenuAct::GameDelete});
+        gDelMenu.push_back({T("롬 파일만 삭제 (짝 파일 포함: bin·트랙·디스크)"), "", MenuAct::GameDelRom});
+        gDelMenu.push_back({T("롬 + 이 게임의 그림·영상 삭제"), "", MenuAct::GameDelAll});
+    }
     // 맨 위: (알림 줄) · 분류 셋 · 언어 · 업데이트 · 종료
     gMenu.clear();
+    if (!gGameCtx.file.empty()) gMenu.push_back({Fmt(T("이 게임: %s"), gGameCtx.title.c_str()), "", MenuAct::CatGame});
     if (hbReplaced)
         gMenu.push_back({Fmt(T("Joy Launcher 를 기본 홈브루 메뉴로 다시 설정 (현재: %s)"), HbKindName(hb)), "", MenuAct::InstallHb});
     gMenu.push_back({T("롬 새로고침 (롬·그림·영상을 넣거나 뺐을 때)"), "", MenuAct::Refresh});
@@ -315,16 +356,20 @@ static void BuildMenu() {
                      "", MenuAct::Update});
     gMenu.push_back({T("종료 (HOME)"), "", MenuAct::Exit});
 }
-// 옵션 창의 단계: 0 = 맨 위, 1 = 롬 및 에뮬 설정, 2 = 테마 설정, 3 = 시스템 설정, 4 = 홈브루 설정 (#57)
+// 옵션 창의 단계: 0 = 맨 위, 1 = 롬 및 에뮬 설정, 2 = 테마 설정, 3 = 시스템 설정, 4 = 홈브루 설정 (#57), 5 = 이 게임, 6 = 롬 삭제 범위
 static std::vector<MenuItem> &OptItems(int cat) {
-    return cat == 1 ? gRomMenu : cat == 2 ? gThemeMenu : cat == 3 ? gSysMenu : cat == 4 ? gHbMenu : gMenu;
+    return cat == 1 ? gRomMenu : cat == 2 ? gThemeMenu : cat == 3 ? gSysMenu : cat == 4 ? gHbMenu : cat == 5 ? gGameMenu
+         : cat == 6 ? gDelMenu : gMenu;
 }
 static const char *OptTitle(int cat) {
-    return cat == 1 ? T("롬 및 에뮬 설정") : cat == 2 ? T("테마 설정") : cat == 3 ? T("시스템 설정") : cat == 4 ? T("홈브루 설정") : T("옵션");
+    return cat == 1 ? T("롬 및 에뮬 설정") : cat == 2 ? T("테마 설정") : cat == 3 ? T("시스템 설정") : cat == 4 ? T("홈브루 설정")
+         : cat == 5 ? T("이 게임") : cat == 6 ? T("롬 삭제") : T("옵션");
 }
 static int OptCatOf(MenuAct m) {
-    return m == MenuAct::CatRom ? 1 : m == MenuAct::CatTheme ? 2 : m == MenuAct::CatSystem ? 3 : m == MenuAct::CatHb ? 4 : 0;
+    return m == MenuAct::CatRom ? 1 : m == MenuAct::CatTheme ? 2 : m == MenuAct::CatSystem ? 3 : m == MenuAct::CatHb ? 4
+         : m == MenuAct::CatGame ? 5 : m == MenuAct::GameDelete ? 6 : 0;
 }
+static int OptParent(int cat) { return cat == 6 ? 5 : 0; }  // 분류 창에서 B 로 돌아갈 곳
 
 struct TextCache {
     SDL_Renderer *r = nullptr;
@@ -908,7 +953,9 @@ static std::string ThemeFind(const std::map<std::string, std::string> &m, const 
 }
 
 // 숨길 코어 설정 (settings.txt 의 hide_cores=, 쉼표 구분). 비우면 모두 표시
-static std::string gHideCores = "flycast,mupen64plus_next,melonds,desmume,yabause,kronos,yabasanshiro,citra,dolphin";
+// 1.8 부터 기본값 없음 (#54: RetroArch 코어가 있으면 모든 기종 표시). 1.7 까지의 기본값은 읽을 때 비움
+static std::string gHideCores;
+static const char *kOldHideDefault = "flycast,mupen64plus_next,melonds,desmume,yabause,kronos,yabasanshiro,citra,dolphin";
 
 static void ApplyHideCores() {
     std::vector<std::string> v;
@@ -930,7 +977,7 @@ static void SaveSettings() {
     mkdir(gHome.c_str(), 0777);
     std::ofstream o(gHome + "/settings.txt");
     o << "theme=" << gThemeName << "\n";
-    o << T("# 숨길 코어 (스위치 성능 범위 밖 기종). 비우면 모든 기종 표시") << "\n";
+    o << T("# 숨길 코어 (쉼표 구분, 예: flycast,yabause). 비우면 모든 기종 표시") << "\n";
     o << "hide_cores=" << gHideCores << "\n";
     o << T("# 영상 장면: auto = 게임을 볼 때 자동 추출, manual = 메뉴의 일괄 추출만") << "\n";
     o << "video_frames=" << gVideoFrames << "\n";
@@ -973,7 +1020,12 @@ static void LoadSettings() {
             gSound = v == "common" || v == "theme" ? v : "off";  // video(안드로이드판의 영상 소리) 등은 무음
             haveSound = true;
         }
-        if (line.rfind("hide_cores=", 0) == 0) gHideCores = line.substr(11);
+        if (line.rfind("hide_cores=", 0) == 0) {
+            gHideCores = line.substr(11);
+            std::string k;  // 옛 기본값 그대로면 비움 (공백 무시)
+            for (char ch : gHideCores) if (ch != ' ') k += ch;
+            if (k == kOldHideDefault) gHideCores.clear();
+        }
         if (line.rfind("video_frames=", 0) == 0) gVideoFrames = line.substr(13) == "manual" ? "manual" : "auto";
         if (line.rfind("auto_update=", 0) == 0) gAutoUpdate = line.substr(12) == "off" ? "off" : "on";
         if (line.rfind("language=", 0) == 0) {
@@ -1118,6 +1170,8 @@ struct App {
     int emuSel = 0;
     std::string emuSys;          // 2·4 단계에서 다루는 기종 id
     std::string emuFolder;       // 롬 폴더 설정에서 연 경우 그 폴더 (2·4 단계의 지정이 폴더 예외로 감)
+    std::string emuGame;         // 이 게임에서 연 경우 그 롬 파일 (2·4 단계의 지정이 게임별 지정으로 감, #69)
+    int delAsk = 0;              // 롬 삭제 마지막 확인 (0 = 아님, 1 = 롬만, 2 = 롬 + 그림·영상, #70)
     std::string hiddenBase;      // 숨은 폴더 찾기 위치 (10 단계)
     int folderBack = 5;          // 폴더 상세(6)에서 B: 5 롬 폴더 목록 / 10 숨은 폴더 목록
     bool browseDirs = false;     // 4 단계를 폴더 고르기로 (숨은 폴더 찾기 위치)
@@ -3373,10 +3427,11 @@ static void BuildEmuSystems(App &a) {
 }
 static void BuildEmuChoice(App &a) {
     a.emuRows.clear();
-    bool fm = !a.emuFolder.empty();
+    bool fm = !a.emuFolder.empty(), gm = !a.emuGame.empty();
     auto fe = FolderEmuMap().find(a.emuFolder);
-    std::string cur = fm ? (fe == FolderEmuMap().end() ? "" : fe->second) : GetEmuOverride(a.emuSys);
-    if (fm) a.emuRows.push_back({T("없음 (기종 설정 따름)"), "auto", EmuValueLabel(a.emuSys, GetEmuOverride(a.emuSys)), cur.empty()});
+    std::string cur = gm ? GetGameEmu(a.emuGame) : fm ? (fe == FolderEmuMap().end() ? "" : fe->second) : GetEmuOverride(a.emuSys);
+    if (gm) a.emuRows.push_back({T("지정 없음 (폴더·기종 설정 따름)"), "auto", EmuValueLabel(a.emuSys, GetEmuOverride(a.emuSys)), cur.empty()});
+    else if (fm) a.emuRows.push_back({T("없음 (기종 설정 따름)"), "auto", EmuValueLabel(a.emuSys, GetEmuOverride(a.emuSys)), cur.empty()});
     else a.emuRows.push_back({T("자동"), "auto", EmuValueLabel(a.emuSys, ""), cur.empty()});
     for (const auto &f : FoundEmus())
         if (f.sys == a.emuSys) a.emuRows.push_back({f.label, "nro:" + f.path, f.path, cur == "nro:" + f.path});
@@ -3542,7 +3597,8 @@ static void BuildHidden(App &a) {
 
 static void RenderEmuView(App &a) {
     static const char *kTitles[] = {"", "에뮬레이터 지정", "%s 실행기", "기종 추가", "NRO 고르기", "롬 폴더 설정", "%s", "%s 기종", "목록에 안 보이는 폴더 찾기", "", "안 보이는 폴더 · %s"};
-    std::string title = a.emuView == 2 && !a.emuFolder.empty() ? Fmt(T("%s 예외 실행기"), ShortFolder(a.emuFolder).c_str())
+    std::string title = a.emuView == 2 && !a.emuGame.empty() ? Fmt(T("이 게임 실행기 · %s"), gGameCtx.title.c_str())
+                        : a.emuView == 2 && !a.emuFolder.empty() ? Fmt(T("%s 예외 실행기"), ShortFolder(a.emuFolder).c_str())
                         : a.emuView == 2 ? Fmt(T(kTitles[2]), EmuSysName(a.emuSys).c_str())
                         : a.emuView == 10 ? Fmt(T(kTitles[10]), ShortFolder(a.hiddenBase).c_str())
                         : a.emuView == 4 && a.browseDirs ? std::string(T("찾을 폴더 고르기"))
@@ -3585,7 +3641,7 @@ static void RenderEmuView(App &a) {
     if (a.emuView == 4 && !a.browseDirs) DrawText(a, a.fInfo, T("롬 경로를 받지 않는 NRO 는 에뮬만 켜질 수 있음"), W / 2, by + bh - 40, m.dim, 0, 1);
     if (a.emuView == 10) DrawText(a, a.fInfo, a.emuRows.empty() ? T("3단계 깊이까지 안 보이는 폴더 없음") : T("3단계 깊이까지 · 지정하면 그 폴더는 항상 읽음"), W / 2, by + bh - 40, m.dim, 0, 1);
     if (a.emuView == 5) DrawText(a, a.fInfo, T("기본은 자동 · 필요한 폴더만 기종·에뮬 예외 지정 (하위 폴더에도 적용)"), W / 2, by + bh - 40, m.dim, 0, 1);
-    if (a.emuView == 6) DrawText(a, a.fInfo, T("실행기 우선순위: 폴더 예외 → 기종별 지정 → 자동"), W / 2, by + bh - 40, m.dim, 0, 1);
+    if (a.emuView == 6) DrawText(a, a.fInfo, T("실행기 우선순위: 게임 지정 → 폴더 예외 → 기종별 지정 → 자동"), W / 2, by + bh - 40, m.dim, 0, 1);
 }
 
 static bool Adjustable(MenuAct m) {
@@ -3835,6 +3891,16 @@ static void Render(App &a) {
     if (a.hbPick) RenderHbPick(a);
     if (a.emuView) RenderEmuView(a);
     if (a.exitAsk) RenderExitAsk(a);
+    if (a.delAsk) {  // 롬 삭제 마지막 확인 (#70)
+        Fill(a, 0, 0, W, H, {0, 0, 0, 120});
+        NoticeBox(a, Menu(), 240, 260, 800, 200, {120, 40, 40, 245});
+        DrawText(a, a.fList, Fmt(T("'%s' 롬을 지울까요?"), gGameCtx.title.c_str()), W / 2, 286, kWhite, 760, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, a.delAsk == 2 ? T("롬·짝 파일과 이 게임의 그림·영상이 SD 에서 삭제됩니다 · 되돌릴 수 없습니다")
+                                           : T("롬과 짝 파일(bin·트랙·디스크)이 SD 에서 삭제됩니다 · 되돌릴 수 없습니다"),
+                 W / 2, 336, kWhite, 760, 1);
+        DrawText(a, a.fInfo, gGameCtx.file, W / 2, 372, kGrey, 760, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, T("[A] 삭제   [B] 취소"), W / 2, 418, kAccent, 0, 1);
+    }
     if (a.ftpOpen) RenderFtp(a);
     if (a.messageModal) {
         Fill(a, 0, 0, W, H, {0, 0, 0, 120});
@@ -4156,6 +4222,141 @@ static bool LaunchGame(App &a) {
     return ok;
 }
 
+// ---------------------------------------------------------------- 게임별 롬 삭제 (#70)
+// 롬 파일과 짝 파일(cue -> bin, m3u -> 디스크, gdi -> 트랙, ccd -> img·sub, mds -> mdf). 롬 폴더 안의 파일만 (.. 경로 제외)
+static void CollectRomFiles(const std::string &file, int depth, std::vector<std::string> &out) {
+    if (std::find(out.begin(), out.end(), file) != out.end()) return;
+    out.push_back(file);
+    if (depth <= 0) return;
+    size_t sl = file.find_last_of('/');
+    std::string dir = sl == std::string::npos ? "" : file.substr(0, sl);
+    size_t dot = file.find_last_of('.');
+    std::string ext = dot == std::string::npos || dot < sl ? "" : LowerAscii(file.substr(dot + 1));
+    std::string stem = dot == std::string::npos || dot < sl ? file : file.substr(0, dot);
+    auto add = [&](std::string rel) {
+        while (!rel.empty() && (rel.back() == '\r' || rel.back() == ' ' || rel.back() == '\t')) rel.pop_back();
+        size_t a = rel.find_first_not_of(" \t");
+        if (a == std::string::npos) return;
+        rel = rel.substr(a);
+        if (rel.size() >= 2 && rel.front() == '"' && rel.back() == '"') rel = rel.substr(1, rel.size() - 2);
+        for (char &c : rel) if (c == '\\') c = '/';
+        if (rel.empty() || rel[0] == '/' || rel.find("..") != std::string::npos) return;
+        std::string p = dir + "/" + rel;
+        struct stat st;
+        if (stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode)) CollectRomFiles(p, depth - 1, out);
+    };
+    std::ifstream in(file);
+    std::string line;
+    if (ext == "cue") {
+        while (std::getline(in, line)) {
+            size_t f = line.find("FILE");
+            if (f == std::string::npos) continue;
+            size_t q1 = line.find('"', f), q2 = q1 == std::string::npos ? q1 : line.find('"', q1 + 1);
+            if (q2 != std::string::npos) add(line.substr(q1 + 1, q2 - q1 - 1));
+        }
+    } else if (ext == "m3u") {
+        while (std::getline(in, line))
+            if (!line.empty() && line[0] != '#') add(line);
+    } else if (ext == "gdi") {
+        bool first = true;
+        while (std::getline(in, line)) {
+            if (first) { first = false; continue; }  // 첫 줄 = 트랙 수
+            // 번호 LBA 형식 섹터크기 "파일 이름" 오프셋
+            std::istringstream ss(line);
+            std::string tok, name;
+            for (int i = 0; i < 4 && ss >> tok; i++) {}
+            std::getline(ss, name);
+            size_t a = name.find_first_not_of(' ');
+            if (a == std::string::npos) continue;
+            name = name.substr(a);
+            if (name[0] == '"') { size_t q = name.find('"', 1); name = q == std::string::npos ? "" : name.substr(1, q - 1); }
+            else name = name.substr(0, name.find(' '));
+            add(name);
+        }
+    } else if (ext == "ccd") {
+        for (const char *e : {".img", ".sub"}) add(stem.substr(sl + 1) + e);
+    } else if (ext == "mds") {
+        add(stem.substr(sl + 1) + ".mdf");
+    }
+}
+
+// 이 게임만 쓰는 그림·영상인지: 파일 이름이 롬 이름과 같거나 롬 이름 폴더 안 (media/<롬>/boxart.png 등)
+static bool OwnMedia(const std::string &media, const std::string &rom) {
+    auto stemOf = [](const std::string &p) {
+        size_t sl = p.find_last_of('/');
+        std::string n = sl == std::string::npos ? p : p.substr(sl + 1);
+        size_t dot = n.find_last_of('.');
+        return LowerAscii(dot == std::string::npos ? n : n.substr(0, dot));
+    };
+    if (media.empty()) return false;
+    std::string rs = stemOf(rom);
+    if (stemOf(media) == rs) return true;
+    size_t sl = media.find_last_of('/');
+    if (sl == std::string::npos) return false;
+    std::string parent = media.substr(0, sl);
+    size_t ps = parent.find_last_of('/');
+    return LowerAscii(ps == std::string::npos ? parent : parent.substr(ps + 1)) == rs;
+}
+
+// 롬 삭제. 목록·저장된 목록·즐겨찾기·실행 기록·게임별 실행기에서도 뺀다. 메타데이터(gamelist·metadata)는 그대로
+// (파일이 없는 항목은 목록을 읽을 때 빠짐)
+static bool DeleteGame(App &a, const std::string &file, bool media, std::string &msg) {
+    const Game *g = nullptr;
+    for (const auto &c : a.cols)
+        for (const auto &x : c.games)
+            if (x.file == file && !g) g = &x;
+    if (!g) { msg = T("목록에서 이 게임을 찾지 못했습니다"); return false; }
+    struct stat st;
+    if (stat(file.c_str(), &st) != 0) {
+        msg = T("롬 파일을 열 수 없어 지우지 못했습니다 · 한글 이름 파일은 PC 에서 지우세요");
+        return false;
+    }
+    std::vector<std::string> files;
+    CollectRomFiles(file, 2, files);
+    if (media)
+        for (const std::string *m : {&g->boxart, &g->screenshot, &g->video})
+            if (OwnMedia(*m, file) && std::find(files.begin(), files.end(), *m) == files.end() && stat(m->c_str(), &st) == 0)
+                files.push_back(*m);
+    int done = 0, fail = 0;
+    for (const auto &f : files) (remove(f.c_str()) == 0 ? done : fail)++;
+    if (stat(file.c_str(), &st) == 0) {  // 롬 자체를 못 지움
+        msg = T("롬 파일을 지우지 못했습니다 (읽기 전용이거나 사용 중)");
+        return false;
+    }
+    // 기록 정리
+    if (gFavSet.erase(file)) SaveFavorites();
+    if (gPlay.erase(file)) SavePlayCounts();
+    if (!GetGameEmu(file).empty()) { SetGameEmu(file, ""); SaveGameEmus(); }
+    gViewVersion++;
+    // 저장된 목록에서도 빼고 새 서명으로 저장 (다음 시작에 전체를 다시 읽지 않게)
+    {
+        std::string cache = gHome + "/library.cache";
+        std::vector<Collection> cc;
+        if (LoadLibraryCache(cache, "", cc, true)) {
+            for (auto &c : cc)
+                c.games.erase(std::remove_if(c.games.begin(), c.games.end(), [&](const Game &x) { return x.file == file; }), c.games.end());
+            cc.erase(std::remove_if(cc.begin(), cc.end(), [](const Collection &c) { return c.games.empty(); }), cc.end());
+            SaveLibraryCache(cache, LibrarySignature(gRoots), cc);
+        }
+    }
+    // 화면 목록
+    std::string curName = a.cols.empty() ? "" : a.cols[a.col].name;
+    for (auto &c : a.cols)
+        c.games.erase(std::remove_if(c.games.begin(), c.games.end(), [&](const Game &x) { return x.file == file; }), c.games.end());
+    bool curGone = !a.cols.empty() && a.cols[a.col].games.empty();
+    a.cols.erase(std::remove_if(a.cols.begin(), a.cols.end(), [](const Collection &c) { return !c.virt && c.games.empty(); }), a.cols.end());
+    RebuildFavorites(a, false);
+    a.col = 0;
+    for (int i = 0; i < (int)a.cols.size(); i++) if (a.cols[i].name == curName) a.col = i;
+    if (curGone || a.cols.empty()) { a.mode = Mode::Categories; a.sel = a.top = 0; }
+    a.catSel = a.col;
+    a.viewSig = 0;
+    CountFramesPending(a.cols);
+    msg = Fmt(T("삭제했습니다 (파일 %d개)"), done);
+    if (fail) msg += Fmt(T(" · 지우지 못한 파일 %d개"), fail);
+    return true;
+}
+
 #ifndef JOY_BUILDER
 int main(int argc, char **argv) {
     std::string shot;
@@ -4267,8 +4468,12 @@ int main(int argc, char **argv) {
     if (gDemo && win) SDL_SetWindowTitle(win, SDL_GetWindowTitle(win));
 #endif
     App a;
-    a.r = SDL_CreateRenderer(win, -1, shot.empty() ? SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
-                                                   : SDL_RENDERER_SOFTWARE);
+    bool softRender = !shot.empty();
+#ifndef __SWITCH__
+    softRender = softRender || getenv("JOY_KEYS_SHOT");  // 데스크톱 버튼 시험 화면도 소프트웨어 렌더러
+#endif
+    a.r = SDL_CreateRenderer(win, -1, !softRender ? SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
+                                                  : SDL_RENDERER_SOFTWARE);
     SDL_SetRenderDrawBlendMode(a.r, SDL_BLENDMODE_BLEND);
     a.text.r = a.r;
     a.images.r = a.r;
@@ -4332,6 +4537,7 @@ int main(int argc, char **argv) {
     LoadCoreConfig(gHome + "/cores.txt");
     if (!UserCoreProblems().empty()) SaveSettings();  // cores.txt [user] -> emu.<기종> 저장 (한 번만 옮김)
     LoadFavorites();
+    LoadGameEmus();
     LoadHbFav();
     LoadPlayCounts();
     gRoots = roots;
@@ -4743,15 +4949,27 @@ int main(int argc, char **argv) {
                    m.act == MenuAct::N3dsEmu) {
             adjust(m.act, 1);
         } else if (m.act == MenuAct::FolderSet) {
+            a.emuGame.clear();
             a.emuView = 5;
             a.emuFolder.clear();
             a.emuSel = 0;
             BuildFolderList(a);
         } else if (m.act == MenuAct::EmuAssign) {
+            a.emuGame.clear();
             a.emuFolder.clear();
             a.emuView = 1;
             a.emuSel = 0;
             BuildEmuSystems(a);
+        } else if (m.act == MenuAct::GameEmu && !gGameCtx.file.empty()) {  // 이 게임 실행기 (#69)
+            a.emuFolder.clear();
+            a.emuGame = gGameCtx.file;
+            a.emuSys = gGameCtx.sys;
+            a.emuView = 2;
+            BuildEmuChoice(a);
+            a.emuSel = 0;
+            for (int i = 0; i < (int)a.emuRows.size(); i++) if (a.emuRows[i].on) a.emuSel = i;
+        } else if ((m.act == MenuAct::GameDelRom || m.act == MenuAct::GameDelAll) && !gGameCtx.file.empty()) {
+            a.delAsk = m.act == MenuAct::GameDelRom ? 1 : 2;  // 마지막 확인 (#70)
         } else if (m.act == MenuAct::HbFav) {
             a.hbList = ScanHomebrew(gHome + "/cache", gSelfNro).games;
             if (a.hbList.empty()) {
@@ -4812,6 +5030,22 @@ int main(int argc, char **argv) {
             if (b == 0 || b == 1) a.exitAsk = false;
             return;
         }
+        if (a.delAsk) {  // 롬 삭제 마지막 확인 (#70): A 삭제, B 취소
+            if (b == 0 && !gGameCtx.file.empty()) {
+                std::string msg;
+                bool ok = DeleteGame(a, gGameCtx.file, a.delAsk == 2, msg);
+                a.optPick = false;
+                a.optCat = 0;
+                gGameCtx = GameCtx();
+                BuildMenu();
+                Clamp(a);
+                a.message = msg;
+                a.messageColor = ok ? SDL_Color{40, 100, 60, 240} : SDL_Color{120, 40, 40, 240};
+                a.messageUntil = SDL_GetTicks() + 3000;
+            }
+            if (b == 0 || b == 1) a.delAsk = 0;
+            return;
+        }
         if (a.hbPick) {
             int n = (int)a.hbList.size();
             if (b == 13) a.hbSel = (a.hbSel + n - 1) % n;
@@ -4851,6 +5085,17 @@ int main(int argc, char **argv) {
                 LoadState(a, true);
             };
             auto assign = [&](const std::string &v, bool warn) {
+                if (!a.emuGame.empty()) {  // 게임별 지정 (#69): 저장하고 "이 게임" 창으로
+                    SetGameEmu(a.emuGame, v);
+                    SaveGameEmus();
+                    BuildMenu();
+                    a.message = warn ? T("지정함 · 롬 경로를 받지 않는 NRO 는 에뮬만 켜질 수 있습니다") : T("이 게임의 실행기를 정했습니다");
+                    a.messageColor = {60, 70, 120, 240};
+                    a.messageUntil = SDL_GetTicks() + (warn ? 4000 : 2000);
+                    a.emuView = 0;
+                    a.emuGame.clear();
+                    return;
+                }
                 if (!a.emuFolder.empty()) {
                     SetFolderEmu(a.emuFolder, v);
                     SaveSettings();
@@ -4893,7 +5138,8 @@ int main(int argc, char **argv) {
                     BuildFolderList(a);
                     a.emuSel = 0;
                     for (int i = 0; i < (int)a.emuRows.size(); i++) if (a.emuRows[i].value == f) a.emuSel = i;
-                } else if (a.emuView == 7 || (a.emuView == 2 && !a.emuFolder.empty())) toFolder(a.emuView == 7 ? 0 : 1);
+                } else if (a.emuView == 2 && !a.emuGame.empty()) { a.emuView = 0; a.emuGame.clear(); }  // 이 게임 창으로
+                else if (a.emuView == 7 || (a.emuView == 2 && !a.emuFolder.empty())) toFolder(a.emuView == 7 ? 0 : 1);
                 else toSystems(a.emuSys);
             } else if (b == 2 && (a.emuView == 5 || a.emuView == 6) && n > 0) {  // X: 자동 / 없음으로
                 std::string f = a.emuView == 5 ? a.emuRows[a.emuSel].value : a.emuFolder;
@@ -5056,21 +5302,29 @@ int main(int argc, char **argv) {
             else if (b == 15) a.optSel = (a.optSel + 1) % n;
             else if (b == 0) runMenu(a.optSel);
             else if ((b == 12 || b == 14) && Adjustable(items[a.optSel].act)) adjust(items[a.optSel].act, b == 14 ? 1 : -1);
-            else if (b == 1 && a.optCat > 0) {  // 분류 창의 B: 맨 위로 (그 분류에 커서)
+            else if (b == 1 && a.optCat > 0) {  // 분류 창의 B: 위 단계로 (그 분류에 커서)
                 int from = a.optCat;
-                a.optCat = 0;
+                a.optCat = OptParent(from);
                 a.optSel = 0;
                 a.confirmIdx = -1;
-                for (int i = 0; i < (int)gMenu.size(); i++)
-                    if (OptCatOf(gMenu[i].act) == from) a.optSel = i;
+                const auto &up = OptItems(a.optCat);
+                for (int i = 0; i < (int)up.size(); i++)
+                    if (OptCatOf(up[i].act) == from) a.optSel = i;
             } else if (b == 1 || b == 3) {
                 a.optPick = false;
                 a.optCat = 0;
+                if (!gGameCtx.file.empty()) { gGameCtx = GameCtx(); BuildMenu(); }  // 이 게임 분류는 연 게임에만
             }
             a.selChanged = SDL_GetTicks() - 1000;
             return;
         }
-        if (b == 3) {  // Y: 옵션
+        if (b == 3) {  // Y: 옵션 (게임 목록에서 열면 맨 위에 "이 게임")
+            gGameCtx = GameCtx();
+            if (a.mode == Mode::Games && !a.cols.empty() && !CurCol(a).games.empty()) {
+                const Game &g = CurCol(a).games[std::min(a.sel, (int)CurCol(a).games.size() - 1)];
+                if (g.launch != kLaunchNro && a.cols[a.col].shortName != "hbfav") gGameCtx = {g.file, g.title, GameSystemId(g)};
+            }
+            BuildMenu();
             a.optPick = true;
             a.optCat = 0;
             a.optSel = 0;
@@ -5169,6 +5423,26 @@ int main(int argc, char **argv) {
     while (running) {
 #ifdef __SWITCH__
         if (!appletMainLoop()) break;
+#endif
+#ifndef __SWITCH__
+        // 데스크톱 시험: JOY_KEYS="3,0,0" 버튼을 차례로 누른 뒤 JOY_KEYS_SHOT 에 화면을 찍고 끝냄 (게임별 실행기·롬 삭제 등 창 흐름 확인)
+        if (const char *keys = getenv("JOY_KEYS")) {
+            std::stringstream ks(keys);
+            for (std::string tok; std::getline(ks, tok, ',');) {
+                act(atoi(tok.c_str()));
+                printf("KEY %s -> mode=%d col=%d sel=%d opt=%d/%d emuView=%d delAsk=%d msg=%s\n", tok.c_str(), (int)a.mode, a.col, a.sel,
+                       a.optPick, a.optCat, a.emuView, a.delAsk, a.message.c_str());
+            }
+            if (const char *ks2 = getenv("JOY_KEYS_SHOT")) {
+                gShotMode = true;
+                a.selChanged = SDL_GetTicks() - 1000;
+                Render(a);
+                SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(a.r, nullptr, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch);
+                IMG_SavePNG(sf, ks2);
+            }
+            break;
+        }
 #endif
         if (!updateNotified) {  // 시작 시 백그라운드 확인 결과 (새 버전이면 한 번 알림)
             UpdateInfo info;

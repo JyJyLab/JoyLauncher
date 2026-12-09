@@ -37,6 +37,8 @@ namespace {
 const char *const kLog = "/JoyLauncher/debug_log.txt";
 const char *const kLogOld = "/JoyLauncher/debug_log_old.txt";
 const char *const kState = "/JoyLauncher/debug_state.txt";
+const char *const kStateTmp = "/JoyLauncher/debug_state.tmp";
+const size_t kStateMax = 256 * 1024;  // 상태 파일 읽기·쓰기 한도 (같게, #27 ②)
 const s64 kLogMax = 512 * 1024;   // 시작할 때 이보다 크면 _old 로 돌림
 const u32 kTvMagic = 0x21545624;  // libnx ThreadVars 표식 (TLS 칸 + 0x1E0, 다음 4바이트 = 스레드 핸들)
 const int kMaxRegions = 320, kMaxThreads = 64;
@@ -146,16 +148,19 @@ bool Append(const char *path, const char *data, size_t len) {
     return R_SUCCEEDED(rc);
 }
 
-bool WriteAll(const char *path, const char *a, size_t alen, const char *b, size_t blen) {
-    fsFsDeleteFile(g_fs, path);
-    if (R_FAILED(fsFsCreateFile(g_fs, path, 0, 0))) return false;
+// 임시 파일에 다 쓴 뒤 바꿔 넣음 (#27 ④: 쓰는 도중 꺼져도 이전 내용이 남게). 바꾸는 사이에 꺼지면 tmp 만 남음 -> ReadState 가 읽음
+bool WriteAll(const char *path, const char *tmp, const char *a, size_t alen, const char *b, size_t blen) {
+    fsFsDeleteFile(g_fs, tmp);
+    if (R_FAILED(fsFsCreateFile(g_fs, tmp, 0, 0))) return false;
     FsFile f;
-    if (R_FAILED(fsFsOpenFile(g_fs, path, FsOpenMode_Write | FsOpenMode_Append, &f))) return false;
+    if (R_FAILED(fsFsOpenFile(g_fs, tmp, FsOpenMode_Write | FsOpenMode_Append, &f))) return false;
     Result rc = fsFileWrite(&f, 0, a, alen, FsWriteOption_None);
     if (R_SUCCEEDED(rc) && blen) rc = fsFileWrite(&f, alen, b, blen, FsWriteOption_None);
     fsFileFlush(&f);
     fsFileClose(&f);
-    return R_SUCCEEDED(rc);
+    if (R_FAILED(rc)) { fsFsDeleteFile(g_fs, tmp); return false; }
+    fsFsDeleteFile(g_fs, path);
+    return R_SUCCEEDED(fsFsRenameFile(g_fs, tmp, path));
 }
 
 // 파일 앞부분(max 바이트까지)을 malloc 해서 읽음, 끝에 0. 실패하면 nullptr
@@ -463,7 +468,12 @@ void SaveState(const char *event, const char *target) {
                        (unsigned long long)g_pid, g_starts, event, target);
     if (len < 0) return;
     if (len >= (int)sizeof head) len = sizeof head - 1;
-    WriteAll(kState, head, (size_t)len, g_seen, g_seen ? strlen(g_seen) : 0);
+    size_t seen = g_seen ? strlen(g_seen) : 0;
+    if ((size_t)len + seen > kStateMax) {  // 읽기 한도를 넘지 않게 뒤(오래된 기록)를 줄 단위로 자름 (#27 ②)
+        seen = kStateMax - (size_t)len;
+        while (seen > 0 && g_seen[seen - 1] != '\n') seen--;
+    }
+    WriteAll(kState, kStateTmp, head, (size_t)len, g_seen, seen);
 }
 
 const char *AppletName(AppletType t) {
@@ -533,14 +543,31 @@ void ListReports(const char *dir, Names &out) {
     fsDirClose(&d);
 }
 
-bool Seen(const char *state, const char *name) {
-    if (!state) return false;
-    for (const char *p = state; (p = strstr(p, "seen=")); p += 5) {
-        size_t len = strlen(name);
-        if ((p == state || p[-1] == '\n') && !strncmp(p + 5, name, len) && (p[5 + len] == '\n' || p[5 + len] == '\r'))
-            return true;
+// 상태 파일의 seen= 줄을 정렬해 둔 목록 (#27 ①: 기록이 수천 개여도 이분 탐색으로 빠르게). state 를 고쳐 씀(줄 끝을 0 으로)
+struct SeenSet {
+    char **v = nullptr;
+    int n = 0;
+};
+int CmpStr(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+SeenSet MakeSeen(char *state) {
+    SeenSet s;
+    if (!state) return s;
+    int cap = 0;
+    for (char *p = state; (p = strstr(p, "seen=")); p += 5) cap++;
+    if (!cap || !(s.v = (char **)malloc((size_t)cap * sizeof *s.v))) return s;
+    for (char *p = state; (p = strstr(p, "seen=")) && s.n < cap;) {
+        bool lineStart = p == state || p[-1] == '\n' || p[-1] == 0;
+        char *name = p + 5;
+        char *e = name + strcspn(name, "\r\n");
+        p = *e ? e + 1 : e;
+        *e = 0;
+        if (lineStart) s.v[s.n++] = name;
     }
-    return false;
+    qsort(s.v, (size_t)s.n, sizeof *s.v, CmpStr);
+    return s;
+}
+bool Seen(const SeenSet &s, const char *name) {
+    return s.n && bsearch(&name, s.v, (size_t)s.n, sizeof *s.v, CmpStr) != nullptr;
 }
 
 bool Starts(const char *s, size_t n, const char *k) {
@@ -610,7 +637,7 @@ void SummErpt(Out &o, const u8 *d, size_t n) {
 
 // 지난번 START 뒤로 새로 생긴 Atmosphère 오류 기록을 요약해 쓰고, 본 목록(g_seen)을 갱신.
 // 처음이면(상태 파일 없음) 종류마다 가장 최근 것 몇 개를 보여 줌
-void WriteReports(const char *oldState) {
+void WriteReports(char *oldState) {
     static char rbuf[12288];
     Names all = {};
     for (const char *d : kReportDirs) ListReports(d, all);
@@ -627,7 +654,8 @@ void WriteReports(const char *oldState) {
     }
     const bool first = !oldState;
     int fresh = 0;
-    for (int i = 0; i < all.n; i++) fresh += !Seen(oldState, all.v[i]);
+    SeenSet seenSet = MakeSeen(oldState);  // 아래에서 oldState 는 이것으로만 봄
+    for (int i = 0; i < all.n; i++) fresh += !Seen(seenSet, all.v[i]);
     Out o{g_text, sizeof g_text, 0};
     o.S("atmosphere reports: ");
     if (first) { o.Dec((u64)all.n); o.S(" on SD (no earlier record: newest shown)\n"); }
@@ -636,7 +664,7 @@ void WriteReports(const char *oldState) {
     Append(kLog, o.p, o.n);
     int shown[3] = {}, listed = 0;
     for (int i = 0; i < all.n; i++) {
-        if (!first && Seen(oldState, all.v[i])) continue;
+        if (!first && Seen(seenSet, all.v[i])) continue;
         int kind = 0;
         while (kind < 2 && strncmp(all.v[i], kReportDirs[kind], strlen(kReportDirs[kind]))) kind++;
         Out r{rbuf, sizeof rbuf, 0};
@@ -661,6 +689,7 @@ void WriteReports(const char *oldState) {
     }
     for (int i = 0; i < all.n; i++) free(all.v[i]);
     free(all.v);
+    free(seenSet.v);  // 이름은 oldState 안을 가리킴 (oldState 는 부른 쪽이 free)
 }
 
 void DummyThread(void *) { svcExitThread(); }
@@ -906,7 +935,8 @@ extern "C" void userAppInit(void) {
         fsFsDeleteFile(g_fs, kLogOld);
         fsFsRenameFile(g_fs, kLog, kLogOld);
     }
-    char *state = ReadAll(kState, 256 * 1024, nullptr);
+    char *state = ReadAll(kState, kStateMax, nullptr);
+    if (!state) state = ReadAll(kStateTmp, kStateMax, nullptr);  // 바꿔 넣는 사이에 꺼진 경우
     Prev p = {};
     if (state) {
         char v[32];

@@ -35,7 +35,7 @@ struct Collection {
 
 // rootDirs 각각의 아래 metadata.pegasus.txt 를 (2단계 깊이까지) 읽어 컬렉션 목록을 만든다.
 // 같은 collection 이름은 하나로 합친다. 파일이 실제로 없는 게임은 제외한다.
-// 이 코어로 실행되는 게임은 목록에서 뺀다 (코어 이름, 예: "flycast"). 기본: N64·NDS·새턴·드림캐스트/NAOMI 코어
+// 이 코어로 실행되는 게임은 목록에서 뺀다 (코어 이름, 예: "flycast"). 기본: 없음 (1.8, #54)
 // /JoyLauncher/cores.txt 읽기·정리 ([auto] 다시 쓰기, [user] 보존). LoadLibrary 전에 호출
 void LoadCoreConfig(const std::string &path);
 // cores.txt [user] 중 스위치에 코어가 하나도 없는 항목 ("키=값, ..."), 없으면 ""
@@ -71,6 +71,12 @@ void SetFolderEmu(const std::string &dir, const std::string &value);  // core:/n
 const std::map<std::string, std::string> &FolderSysMap();
 const std::map<std::string, std::string> &FolderEmuMap();
 std::string AutoSystemOfFolder(const std::string &dir);
+// 게임별 실행기 지정 (#69): 롬 파일 경로 -> core:<이름> / nro:<경로>. 폴더 예외·기종 지정보다 먼저 적용
+std::string GetGameEmu(const std::string &file);
+void SetGameEmu(const std::string &file, const std::string &value);  // "" 또는 auto = 지정 없음
+const std::map<std::string, std::string> &GameEmuMap();
+std::string GameSystemId(const Game &g);           // 게임의 기종 id (모르면 "")
+std::string GameEmuNro(const std::string &value);  // 지정값 -> 실행할 nro (없어졌으면 "")
 // 목록에 안 보이는 폴더 (#55): reason = 기종 모름 / 제외 기종 / 실행기 없음 / 확장자 불일치 / 목록 파일 하위 / 숨김 지정
 struct HiddenFolder { std::string path, reason, ext; int files = 0; };
 std::vector<HiddenFolder> FindHiddenFolders(const std::string &base, int depth, const std::set<std::string> &gameDirs);

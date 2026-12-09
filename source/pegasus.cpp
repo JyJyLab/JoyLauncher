@@ -441,7 +441,7 @@ const std::vector<System> &Systems() {
         {"아케이드 (MAME)", {"mame*"}, {"zip", "7z"}, {"mame2003_plus", "mame2003"}},
         {"NAOMI", {"naomi*", "atomiswave*"}, {"zip", "7z", "lst", "dat"}, {"flycast"}},
         {"드림캐스트", {"dc", "dreamcast", "segadreamcast"}, {"cdi", "gdi", "chd", "cue", "m3u"}, {"flycast"}},
-        {"PlayStation", {"psx", "ps1", "playstation", "playstation1", "ps"}, {"chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "bin"}, {"pcsx_rearmed"}},
+        {"PlayStation", {"psx", "ps1", "playstation", "playstation1", "ps"}, {"chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "bin"}, {"pcsx_rearmed", "swanstation", "mednafen_psx", "mednafen_psx_hw"}},
         {"PSP", {"psp", "pspminis"}, {"iso", "cso", "chd", "pbp", "elf"}, {kPpsspp, kPpssppNx, "ppsspp"}},
         {"PlayStation 2", {"ps2", "playstation2", "sonyplaystation2"}, {"chd", "iso", "cso", "zso", "gz", "bin", "img", "mdf", "nrg"}, {kNetherSX2, kNetherSX2b, kArmsx2, kArmsx2b, kArmsx2c}},
         {"GBA", {"gba", "gameboyadvance"}, {"gba", "zip", "7z"}, {"mgba", "vba_next", "gpsp"}},
@@ -456,15 +456,36 @@ const std::vector<System> &Systems() {
         {"원더스완", {"ws", "wsc", "wonderswan*"}, {"ws", "wsc", "pc2", "zip", "7z"}, {"mednafen_wswan"}},
         {"네오지오 포켓", {"ngp", "ngpc", "neogeopocket*"}, {"ngp", "ngc", "zip", "7z"}, {"mednafen_ngp", "race"}},
         {"NDS", {"nds", "nintendods"}, {"nds", "zip", "7z", "rar"}, {kDrastic, kDrastic2, "melonds", "desmume"}},
-        {"3DS", {"3ds", "n3ds", "nintendo3ds"}, {"3ds", "cci", "cxi", "3dsx"}, {kDekopon, kDekopon2, kRaikopon, kRaikopon2}},
-        {"N64", {"n64", "nintendo64"}, {"n64", "z64", "v64", "zip", "7z"}, {"mupen64plus_next"}},
-        {"새턴", {"ss", "saturn", "segasaturn"}, {}, {"yabause"}},
+        {"3DS", {"3ds", "n3ds", "nintendo3ds"}, {"3ds", "cci", "cxi", "3dsx"}, {kDekopon, kDekopon2, kRaikopon, kRaikopon2, "citra"}},
+        {"N64", {"n64", "nintendo64"}, {"n64", "z64", "v64", "zip", "7z"}, {"mupen64plus_next", "parallel_n64"}},
+        {"새턴", {"ss", "saturn", "segasaturn"}, {}, {"yabause", "yabasanshiro", "kronos", "mednafen_saturn"}},
         {"PC-98", {"pc98", "pc9801"}, {"hdi", "fdi", "d88", "hdm", "nhd"}, {"np2kai"}},
         {"DOS", {"dos", "msdos"}, {"dosz", "exe", "bat", "com"}, {"dosbox_pure"}},
         {"MSX", {"msx", "msx1", "msx2"}, {"mx1", "mx2", "rom", "dsk", "zip", "7z"}, {"bluemsx", "fmsx"}},
         {"아타리 링크스", {"lynx", "atarilynx"}, {"lnx", "zip", "7z"}, {"handy", "mednafen_lynx"}},
         {"버추얼보이", {"vb", "virtualboy"}, {"vb", "vboy", "zip", "7z"}, {"mednafen_vb"}},
         {"PC-FX", {"pcfx"}, {}, {"mednafen_pcfx"}},
+        // 1.8 (#54): RetroArch 코어가 있으면 실행하는 기종 (코어가 없으면 목록에 안 나옴)
+        {"SG-1000", {"sg1000", "sg1"}, {"sg", "zip", "7z"}, {"genesis_plus_gx", "gearsystem"}},
+        {"아타리 2600", {"atari2600", "a2600", "2600"}, {"a26", "bin", "zip", "7z"}, {"stella", "stella2014"}},
+        {"아타리 5200", {"atari5200", "a5200", "5200"}, {"a52", "bin", "zip", "7z"}, {"a5200", "atari800"}},
+        {"아타리 7800", {"atari7800", "a7800", "7800"}, {"a78", "bin", "zip", "7z"}, {"prosystem"}},
+        {"아타리 재규어", {"atarijaguar", "jaguar"}, {"j64", "jag", "zip"}, {"virtualjaguar"}},
+        {"아타리 ST", {"atarist"}, {"st", "msa", "stx", "dim", "ipf", "zip"}, {"hatari"}},
+        {"콜레코비전", {"colecovision", "coleco"}, {"col", "rom", "zip", "7z"}, {"gearcoleco", "bluemsx"}},
+        {"인텔리비전", {"intellivision", "intv"}, {"int", "bin", "rom", "zip"}, {"freeintv"}},
+        {"벡트렉스", {"vectrex"}, {"vec", "bin", "zip", "7z"}, {"vecx"}},
+        {"오디세이2", {"odyssey2", "videopac"}, {"bin", "zip", "7z"}, {"o2em"}},
+        {"3DO", {"3do", "panasonic3do"}, {"iso", "chd", "cue"}, {"opera"}},
+        {"네오지오 CD", {"neogeocd", "neocd", "ngcd"}, {"chd", "cue"}, {"neocd"}},
+        {"포켓몬 미니", {"pokemini", "pokemonmini"}, {"min", "zip"}, {"pokemini"}},
+        {"게임&워치", {"gameandwatch", "gw"}, {"mgw", "zip"}, {"gw"}},
+        {"코모도어 64", {"c64", "commodore64"}, {"d64", "t64", "prg", "crt", "tap", "zip"}, {"vice_x64sc", "vice_x64"}},
+        {"아미가", {"amiga", "amiga500", "amiga1200", "amigacd32"}, {"adf", "hdf", "lha", "ipf", "cue", "chd", "zip"}, {"puae", "puae2021"}},
+        {"ZX 스펙트럼", {"zxspectrum", "spectrum", "zx"}, {"tzx", "tap", "z80", "sna", "dsk", "zip"}, {"fuse"}},
+        {"암스트라드 CPC", {"amstradcpc", "cpc"}, {"dsk", "sna", "cdt", "zip"}, {"cap32", "crocods"}},
+        {"X68000", {"x68000", "x68k"}, {"dim", "xdf", "hdf", "2hd", "m3u", "zip"}, {"px68k"}},
+        {"ScummVM", {"scummvm"}, {"scummvm", "svm"}, {"scummvm"}},
     };
     return s;
 }
@@ -495,6 +516,7 @@ static std::map<std::string, std::string> gEmuOverride;  // 기종 id -> "core:<
 static std::map<std::string, std::string> gFolderSys;    // 롬 폴더 경로 -> 기종 id / "skip" (수동 기종 지정)
 static std::map<std::string, std::string> gFolderEmu;    // 롬 폴더 경로 -> 실행기 (예외, 가장 우선)
 static std::string gLastStage;                           // 마지막 BuildLaunch 의 실행기 결정 단계
+static std::map<std::string, std::string> gGameEmu;      // 롬 파일 경로 -> 실행기 (게임별 지정, #69, 가장 우선)
 // 경로에서 가장 가까운(자신 -> 상위) 폴더 지정. 없으면 nullptr
 static const std::string *NearestFolder(const std::map<std::string, std::string> &m, std::string dir) {
     if (m.empty()) return nullptr;
@@ -726,6 +748,10 @@ int SystemByExt(const std::string &ext) {
         {"vb", "버추얼보이"}, {"cdi", "드림캐스트"}, {"gdi", "드림캐스트"}, {"hdi", "PC-98"}, {"fdi", "PC-98"}, {"d88", "PC-98"},
         {"dosz", "DOS"}, {"cci", "3DS"}, {"cxi", "3DS"}, {"3ds", "3DS"}, {"zso", "PlayStation 2"},
         {"zip", "아케이드 (FBNeo)"}, {"7z", "아케이드 (FBNeo)"},
+        {"a26", "아타리 2600"}, {"a52", "아타리 5200"}, {"a78", "아타리 7800"}, {"j64", "아타리 재규어"}, {"jag", "아타리 재규어"},
+        {"col", "콜레코비전"}, {"vec", "벡트렉스"}, {"min", "포켓몬 미니"}, {"mgw", "게임&워치"}, {"d64", "코모도어 64"},
+        {"t64", "코모도어 64"}, {"adf", "아미가"}, {"tzx", "ZX 스펙트럼"}, {"cdt", "암스트라드 CPC"}, {"xdf", "X68000"},
+        {"msa", "아타리 ST"}, {"scummvm", "ScummVM"}, {"svm", "ScummVM"}, {"sg", "SG-1000"},
     };
     auto it = uniq.find(ext);
     if (it == uniq.end()) return -1;
@@ -748,7 +774,7 @@ int SystemByIdent(const std::string &ident) {
         {"rpcs3", "-"}, {"aps3e", "-"}, {"dolphin", "-"}, {"cemu", "-"}, {"yuzu", "-"}, {"suyu", "-"}, {"sudachi", "-"},
         {"citron", "-"}, {"dev.eden", "-"}, {"strato", "-"}, {"skyline", "-"}, {"ryujinx", "-"}, {"vita3k", "-"},
         {"xenia", "-"}, {"winlator", "-"}, {"mobox", "-"}, {"exagear", "-"}, {"gamehub", "-"},
-        // 성능상 기본 숨김 기종 (settings.txt 의 hide_cores 로 표시 가능)
+        // 1.7 까지 기본 숨김이던 기종 (1.8 부터 코어가 있으면 표시, settings.txt 의 hide_cores 로 숨길 수 있음)
         {"melonds", "NDS"}, {"desmume", "NDS"}, {"drastic", "NDS"}, {"nds4droid", "NDS"},
         {"mupen64", "N64"}, {"parallel_n64", "N64"}, {"m64plus", "N64"},
         {"yabause", "새턴"}, {"yabasanshiro", "새턴"}, {"yabasanshioro", "새턴"}, {"kronos", "새턴"},
@@ -770,6 +796,13 @@ int SystemByIdent(const std::string &ident) {
         {"dosbox", "DOS"}, {"np2", "PC-98"}, {"nekop2", "PC-98"}, {"bluemsx", "MSX"}, {"fmsx", "MSX"},
         {"handy", "아타리 링크스"}, {"mednafen_lynx", "아타리 링크스"}, {"mednafen_vb", "버추얼보이"},
         {"mednafen_pcfx", "PC-FX"},
+        // 1.8 (#54) 추가 기종
+        {"stella", "아타리 2600"}, {"a5200", "아타리 5200"}, {"atari800", "아타리 5200"}, {"prosystem", "아타리 7800"},
+        {"virtualjaguar", "아타리 재규어"}, {"hatari", "아타리 ST"}, {"gearcoleco", "콜레코비전"}, {"freeintv", "인텔리비전"},
+        {"vecx", "벡트렉스"}, {"o2em", "오디세이2"}, {"opera", "3DO"}, {"4do", "3DO"}, {"neocd", "네오지오 CD"},
+        {"pokemini", "포켓몬 미니"}, {"vice", "코모도어 64"}, {"puae", "아미가"}, {"uae", "아미가"}, {"fuse", "ZX 스펙트럼"},
+        {"cap32", "암스트라드 CPC"}, {"crocods", "암스트라드 CPC"}, {"px68k", "X68000"}, {"scummvm", "ScummVM"},
+        {"gearsystem", "마스터시스템"},
     };
     std::string id = Lower(ident);
     if (id.empty()) return -1;
@@ -823,9 +856,8 @@ int SystemForGame(const std::string &dir, const std::string &file, const std::st
 }
 
 // 안드로이드용 launch(am start ...)를 스위치 실행 템플릿으로 바꾼다. 변환 불가면 빈 문자열.
-// 숨길 코어 (스위치 성능 범위 밖). SetHiddenCores 로 바꿀 수 있음
-std::vector<std::string> gHiddenCores = {"flycast", "mupen64plus_next", "melonds", "desmume", "yabause", "kronos",
-                                         "yabasanshiro", "citra", "dolphin"};
+// 숨길 코어 (settings.txt hide_cores). SetHiddenCores 로 바꿀 수 있음
+std::vector<std::string> gHiddenCores;  // 1.8 부터 기본값 없음 (#54)
 
 // ---------------------------------------------------------------- MAME 계열 롬셋 확인
 // 롬셋 이름(zip 이름)이 코어가 지원하는 목록에 있는지 보고 코어를 고른다 (romfs:/sets/<코어>.txt).
@@ -1479,6 +1511,17 @@ std::string AutoSystemOfFolder(const std::string &dir) {
     return "";
 }
 void ScanEmus(bool force) { ScanEmusImpl(force); }
+std::string GetGameEmu(const std::string &file) {
+    auto it = gGameEmu.find(file);
+    return it == gGameEmu.end() ? "" : it->second;
+}
+void SetGameEmu(const std::string &file, const std::string &value) {
+    if (value.empty() || value == "auto") gGameEmu.erase(file);
+    else gGameEmu[file] = value;
+}
+const std::map<std::string, std::string> &GameEmuMap() { return gGameEmu; }
+std::string GameSystemId(const Game &g) { return g.sys.empty() ? SystemIdOfFile(g.file) : g.sys; }
+std::string GameEmuNro(const std::string &value) { return OverrideNro(value); }
 const std::vector<FoundEmu> &FoundEmus() { return FoundEmusImpl(); }
 std::vector<EmuSystem> EmuSystems() { return EmuSystemsImpl(); }
 std::string GetEmuOverride(const std::string &id) { return GetEmuOverrideImpl(id); }
@@ -1605,13 +1648,15 @@ bool BuildLaunch(const Game &g, std::string &nroPath, std::string &argString) {
         while ((p = t.find("{file.path}")) != std::string::npos) t.replace(p, 11, g.file);
         if (i == 0) {
             // 기종별 실행기 지정이 있으면 그것으로 (메타데이터 launch 에 nro 를 직접 적은 게임은 그대로)
-            // 실행기 결정: ① 폴더 예외 ② 기종 지정 ③ 자동
+            // 실행기 결정: ⓪ 게임별 지정 (#69) ① 폴더 예외 ② 기종 지정 ③ 자동
             size_t sl = g.file.find_last_of('/');
+            auto ge = gGameEmu.find(g.file);
+            std::string gov = ge == gGameEmu.end() ? "" : OverrideNro(ge->second);  // 지정한 실행기가 없어졌으면 다음 단계
             const std::string *fe = NearestFolder(gFolderEmu, sl == std::string::npos ? "" : g.file.substr(0, sl));
             std::string fov = fe ? OverrideNro(*fe) : "";
             std::string ov = OverrideNro(GetEmuOverrideImpl(g.sys.empty() ? SystemIdOfFile(g.file) : g.sys));
-            gLastStage = !fov.empty() ? "폴더 예외" : !ov.empty() ? "기종 지정" : "자동";
-            t = nroPath = !fov.empty() ? fov : !ov.empty() ? ov : PreferredNro(t);
+            gLastStage = !gov.empty() ? "게임 지정" : !fov.empty() ? "폴더 예외" : !ov.empty() ? "기종 지정" : "자동";
+            t = nroPath = !gov.empty() ? gov : !fov.empty() ? fov : !ov.empty() ? ov : PreferredNro(t);
             if (!CoreExists(t) && !FoundPathFor(t).empty()) t = nroPath = FoundPathFor(t);
         }
         if (!argString.empty()) argString += " ";
