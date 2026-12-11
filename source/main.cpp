@@ -1031,6 +1031,19 @@ static void WriteGuide(const std::string &dir, const char *text) {
     o << text;
 }
 
+// 안드로이드 갤러리가 테마 그림을 사진으로 모으지 않게: themes/ 와 각 테마 폴더에 빈 .nomedia
+static void EnsureThemeNoMedia() {
+    const std::string root = gHome + "/themes";
+    std::vector<std::string> dirs{root};
+    for (const auto &t : ListSubdirs(root)) dirs.push_back(root + "/" + t);
+    for (const auto &d : dirs) {
+        const std::string p = d + "/.nomedia";
+        struct stat st;
+        if (stat(p.c_str(), &st) == 0) continue;
+        if (FILE *f = fopen(p.c_str(), "wb")) fclose(f);
+    }
+}
+
 static void MakeUserFolders() {
     mkdir(gHome.c_str(), 0777);
     mkdir((gHome + "/cache").c_str(), 0777);
@@ -1096,6 +1109,7 @@ static void MakeUserFolders() {
              "#   the folders in Pegasus' game_dirs.txt and the ES-DE ROM folder by itself.\r\n"
              "#   auto=off   use only the folders listed here      esde=<path>   where the ES-DE folder is\r\n";
     }
+    EnsureThemeNoMedia();
 }
 
 enum class Mode { Categories, Games };
@@ -4337,6 +4351,7 @@ static int InstallBundledPack(const ThemePack &p, int &files, std::string &err) 
     if (ok) ok = ExtractThemeZip(tmp, std::string(p.folder) + "/", gHome + "/themes/" + p.folder, files, err);
     else err = "write";
     remove(tmp.c_str());
+    if (ok) EnsureThemeNoMedia();
     return ok ? 1 : 0;
 }
 
@@ -4998,6 +5013,7 @@ int main(int argc, char **argv) {
                 if (InstallBundledPack(kPacks[cur], files, e2) == 1) ok = true;
             }
             if (ok) {
+                EnsureThemeNoMedia();
                 total += files;
                 got++;
             } else {
