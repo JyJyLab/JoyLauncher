@@ -75,9 +75,13 @@ struct EmuChoice {
     bool installed = false;
     bool current = false;
 };
-std::vector<EmuChoice> EmuChoices(const LaunchCtx &c, std::string &systemName);
+// perGame = true: 이 게임(c.game)의 게임별 지정(game_emu.txt)을 현재 값으로 표시
+std::vector<EmuChoice> EmuChoices(const LaunchCtx &c, std::string &systemName, bool perGame = false);
 // emulators.txt [user] 에 <key>=<value> 저장 (value "" = 그 줄 지움)
 void EmuSetUser(const std::string &key, const std::string &value);
+// 게임별 실행기 (A49): /JoyLauncher/game_emu.txt (<에뮬 이름><TAB><롬 절대 경로>), 실행기 결정 최우선
+void EmuSetGame(const std::string &file, const std::string &label);  // label "" = 지움 (비면 파일 삭제)
+std::string EmuGameValue(const std::string &file);
 // 설치된 앱 기억 지우기 (다른 앱에 다녀온 뒤: 그 사이 에뮬레이터를 깔았을 수 있음)
 void EmuForgetInstalled();
 

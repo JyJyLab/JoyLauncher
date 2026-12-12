@@ -26,6 +26,7 @@ Settings and themes are in **`/JoyLauncher`** at the root of the internal storag
 | `settings.txt` | settings (theme, language, sound choice / BGM, effects, preview videos, A/B swap, on-screen controller) |
 | `roots.txt` | ROM folders, one per line. `auto=off`, `esde=<ES-DE folder>` |
 | `emulators.txt` | emulator per ROM folder / category / system |
+| `game_emu.txt` | per-game emulator (emulator name, tab, ROM path; 1.8.0+) |
 | `custom_systems/` | new systems and emulators (`es_systems.xml`, `es_find_rules.xml`, ES-DE syntax) |
 | `app_favorites.txt` · `favorites.txt` | App Favorites · game favorites |
 | `categories.txt` · `categories/` | custom categories and their images |
@@ -62,6 +63,7 @@ When the selected game has a preview video it starts after a moment in place of 
 ## 4. Starting games: how the emulator is chosen
 There are **no system limits**. All games are shown and the emulator is chosen when a game is started.
 
+0. **Per game (1.8.0+)** — in a game list press Y → «This game» → «Emulator for this game» (highest priority; if that emulator is gone, the next step is used)
 0. **What `emulators.txt` says** (looked up by ROM folder → category → system name)
 1. **The launch command in the Pegasus metadata** (`launch: am start …`), used as it is.
    - If that app is not installed, another build of the same emulator is used (e.g. RetroArch 64-bit ↔ plain).
@@ -76,6 +78,10 @@ There are **no system limits**. All games are shown and the emulator is chosen w
 Without an emulator the launcher tells you so when you start the game ("No … emulator is installed (supported: …)").
 
 ### Changing the emulator
+**This game (1.8.0+).** Press **Y** in a game list: «This game: <name>» appears at the top of the options (not for app favorites).
+- **Emulator for this game**: Not set (folder / system setting) or one of the system's emulators. Saved in `/JoyLauncher/game_emu.txt`.
+- **Delete this game's ROM…**: choose «ROM files only» or «ROM + this game's images and video», then press **A** again in the confirmation (cannot be undone). Paired files go too: cue → bin, m3u → discs, gdi → tracks, ccd → img/sub, mds → mdf (inside the ROM folder only). Images / video are deleted only when named like the ROM or inside a folder named like the ROM. Favorites, play counts, the per-game emulator and the saved list are cleaned; gamelist.xml / metadata.pegasus.txt entries are left as they are. On some devices the external SD card cannot be written; the launcher then tells you and nothing is removed from the list.
+
 **Options (Y) → ROMs & apps → Choose emulator** sets the emulator for the current category (on the game screen: the ROM folder of the selected game). The choice is saved in `emulators.txt`, which can also be written by hand:
 ```
 psx=DuckStation (Standalone)

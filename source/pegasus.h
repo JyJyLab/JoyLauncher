@@ -45,4 +45,4 @@ std::string EsdeLocate(const std::vector<std::string> &rootDirs);
 // 게임 목록 저장/불러오기. 서명(sig)이 같을 때만 저장된 목록을 쓴다.
 std::string LibrarySignature(const std::vector<std::string> &rootDirs);
 bool SaveLibraryCache(const std::string &path, const std::string &sig, const std::vector<Collection> &cols);
-bool LoadLibraryCache(const std::string &path, const std::string &sig, std::vector<Collection> &cols);
+bool LoadLibraryCache(const std::string &path, const std::string &sig, std::vector<Collection> &cols, bool ignoreSig = false);  // ignoreSig: 서명 무시 (롬 삭제 때 목록 정리용)

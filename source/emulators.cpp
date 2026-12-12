@@ -80,7 +80,8 @@ std::vector<EmuSystem> gSystems;
 std::map<std::string, size_t> gByName;
 std::map<std::string, std::vector<std::string>> gRules;  // 에뮬레이터 이름 → "패키지/액티비티" 들
 std::vector<std::pair<std::string, std::string>> gUser;  // emulators.txt
-std::string gUserFile, gSig;
+std::string gUserFile, gGameEmuFile, gSig;
+std::map<std::string, std::string> gGameEmu;  // 롬 절대 경로 → 에뮬 이름 (game_emu.txt, A49)
 std::set<std::string> gKnownCores;
 std::map<std::string, bool> gInstalled;  // "패키지/액티비티" → 설치 여부 (화면에 돌아올 때 비움)
 
@@ -300,6 +301,29 @@ void SaveUser() {
     o << kUserHeader;
     for (const auto &kv : gUser) o << kv.first << "=" << kv.second << "\n";
 }
+// 게임별 실행기 (A49): game_emu.txt (<에뮬 이름><TAB><롬 절대 경로>)
+void LoadGameEmus() {
+    gGameEmu.clear();
+    std::ifstream in(gGameEmuFile);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.size() >= 3 && (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) line = line.substr(3);
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
+        size_t t = line.find('\t');
+        if (line.empty() || line[0] == '#' || t == std::string::npos || t == 0 || t + 1 >= line.size()) continue;
+        gGameEmu[line.substr(t + 1)] = line.substr(0, t);
+    }
+}
+void SaveGameEmus() {
+    if (gGameEmuFile.empty()) return;
+    if (gGameEmu.empty()) {
+        remove(gGameEmuFile.c_str());
+        return;
+    }
+    std::ofstream o(gGameEmuFile, std::ios::binary | std::ios::trunc);
+    for (const auto &kv : gGameEmu) o << kv.second << "\t" << kv.first << "\n";
+}
+
 const std::string *UserValue(const std::string &key) {
     if (key.empty()) return nullptr;
     std::string k = Lower(key);
@@ -886,6 +910,8 @@ void EmuLoad(const std::string &home, const std::vector<std::string> &esdeDirs) 
     LoadUser();
     for (const auto &kv : gUser) gSig += "U" + Lower(kv.first) + "\n";  // 값은 실행할 때 쓰므로 이름만
     if (!FileExists(gUserFile)) SaveUser();
+    gGameEmuFile = home + "/game_emu.txt";
+    LoadGameEmus();
 }
 
 std::string EmuSignature() { return gSig; }
@@ -1059,6 +1085,16 @@ bool EmuBuildLaunch(const LaunchCtx &c, LaunchPlan &plan, std::string &err) {
     Rom rom = MakeRom(c);
     std::string alt;
     const EmuSystem *sys = SystemOf(c, &alt);
+    // 00) 게임별 지정 (game_emu.txt, A49 — 최우선. 그 에뮬을 못 쓰면(지움 등) 다음 단계)
+    std::string gv = EmuGameValue(g.file);
+    if (!gv.empty()) {
+        if (PlanFromUser(gv, sys, rom, plan, err)) {
+            plan.how = "game_emu.txt";
+            return true;
+        }
+        plan = LaunchPlan();
+        err.clear();
+    }
     // 0) 사용자 지정 (emulators.txt)
     std::string ukey;
     if (const std::string *uv = UserFor(c, sys, &ukey)) {
@@ -1111,11 +1147,12 @@ bool EmuBuildLaunch(const LaunchCtx &c, LaunchPlan &plan, std::string &err) {
     return true;
 }
 
-std::vector<EmuChoice> EmuChoices(const LaunchCtx &c, std::string &systemName) {
+std::vector<EmuChoice> EmuChoices(const LaunchCtx &c, std::string &systemName, bool perGame) {
     std::vector<EmuChoice> out;
     const EmuSystem *sys = SystemOf(c);
     systemName = sys ? sys->name : "";
-    const std::string *uv = UserFor(c, sys);
+    std::string gv = perGame && c.game ? EmuGameValue(c.game->file) : std::string();
+    const std::string *uv = perGame ? (gv.empty() ? nullptr : &gv) : UserFor(c, sys);
     EmuChoice aut;
     aut.installed = true;
     aut.current = uv == nullptr;
@@ -1140,6 +1177,18 @@ void EmuSetUser(const std::string &key, const std::string &value) {
                 gUser.end());
     if (!value.empty()) gUser.push_back({key, value});
     SaveUser();
+}
+
+void EmuSetGame(const std::string &file, const std::string &label) {
+    if (file.empty()) return;
+    if (label.empty()) gGameEmu.erase(file);
+    else gGameEmu[file] = label;
+    SaveGameEmus();
+}
+
+std::string EmuGameValue(const std::string &file) {
+    auto it = gGameEmu.find(file);
+    return it == gGameEmu.end() ? std::string() : it->second;
 }
 
 void EmuForgetInstalled() { gInstalled.clear(); }
