@@ -384,6 +384,10 @@ const char *const kNetherSX2b = "/switch/nethersx2/NetherSX2.nro";
 const char *const kArmsx2 = "/switch/armsx2nx.nro";
 const char *const kArmsx2b = "/switch/armsx2nx/armsx2nx.nro";
 const char *const kArmsx2c = "/switch/armsx2/armsx2nx.nro";
+// mupen64plus-nx (JyJyLab, N64 단독 NRO, mupen64plus 원본 + GLideN64). argv[1] 에 롬 경로를 주면 바로 그 게임.
+// 동적 재컴파일러(JIT)를 쓰므로 타이틀 오버라이드(전체 메모리)로 실행해야 함. 있으면 N64 기본 실행기
+const char *const kMupenNx = "/switch/mupen64plus-nx/mupen64plus-nx.nro";
+const char *const kMupenNx2 = "/switch/mupen64plus-nx.nro";
 // Dekopon (PalindromicBreadLoaf/dekopon, 3DS, Azahar 기반). 첫 인자로 롬을 주면 바로 그 게임
 const char *const kDekopon = "/switch/dekopon.nro";
 const char *const kDekopon2 = "/switch/dekopon/dekopon.nro";
@@ -457,8 +461,8 @@ const std::vector<System> &Systems() {
         {"네오지오 포켓", {"ngp", "ngpc", "neogeopocket*"}, {"ngp", "ngc", "zip", "7z"}, {"mednafen_ngp", "race"}},
         {"NDS", {"nds", "nintendods"}, {"nds", "zip", "7z", "rar"}, {kDrastic, kDrastic2, "melonds", "desmume"}},
         {"3DS", {"3ds", "n3ds", "nintendo3ds"}, {"3ds", "cci", "cxi", "3dsx"}, {kDekopon, kDekopon2, kRaikopon, kRaikopon2, "citra"}},
-        {"N64", {"n64", "nintendo64"}, {"n64", "z64", "v64", "zip", "7z"}, {"mupen64plus_next", "parallel_n64"}},
-        {"새턴", {"ss", "saturn", "segasaturn"}, {}, {"yabause", "yabasanshiro", "kronos", "mednafen_saturn"}},
+        {"N64", {"n64", "nintendo64"}, {"n64", "z64", "v64", "zip", "7z"}, {kMupenNx, kMupenNx2, "mupen64plus_next", "parallel_n64"}},
+        {"새턴", {"ss", "saturn", "segasaturn"}, {}, {"yabasanshiro", "yabause", "kronos", "mednafen_saturn"}},
         {"PC-98", {"pc98", "pc9801"}, {"hdi", "fdi", "d88", "hdm", "nhd"}, {"np2kai"}},
         {"DOS", {"dos", "msdos"}, {"dosz", "exe", "bat", "com"}, {"dosbox_pure"}},
         {"MSX", {"msx", "msx1", "msx2"}, {"mx1", "mx2", "rom", "dsk", "zip", "7z"}, {"bluemsx", "fmsx"}},
@@ -505,6 +509,7 @@ static const KnownEmu kKnownEmus[] = {
     {"nethersx2", "NetherSX2", "ps2", "nethersx2.nro", ""},
     {"armsx2nx", "ARMSX2-NX", "ps2", "armsx2nx.nro", ""},
     {"armsx2nx", "ARMSX2-NX", "ps2", "armsx2-nx.nro", ""},
+    {"mupen64plus-nx", "mupen64plus-nx", "n64", "mupen64plus-nx.nro", ""},
     {"dekopon", "Dekopon", "3ds", "dekopon.nro", ""},
     {"raikopon", "Raikopon", "3ds", "raikopon.nro", ""},
     {"mgba", "mGBA", "gba", "mgba.nro", ""},
@@ -1749,6 +1754,7 @@ std::string LibrarySignature(const std::vector<std::string> &rootDirs) {
     sig += CoreExists(kNetherSX2) || CoreExists(kNetherSX2b) ? "NETHERSX2\n" : "";
     sig += CoreExists(kArmsx2) || CoreExists(kArmsx2b) || CoreExists(kArmsx2c) ? "ARMSX2NX\n" : "";
     sig += CoreExists(kDekopon) || CoreExists(kDekopon2) ? "DEKOPON\n" : "";
+    sig += CoreExists(kMupenNx) || CoreExists(kMupenNx2) ? "MUPENNX\n" : "";
     sig += CoreExists(kPpssppNx) ? "PPSSPPNX\n" : "";
     sig += CoreExists(kRaikopon) || CoreExists(kRaikopon2) ? "RAIKOPON\n" : "";
     for (const auto &e : gFoundEmus) sig += "EMU " + e.path + "\n";
