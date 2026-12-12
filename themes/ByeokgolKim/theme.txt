@@ -12,11 +12,11 @@ dim=160
 # <category or rom folder name>=<image file name>  (in icons/ and logos/, no extension)
 
 [카테고리 이름 (응애팩 등)]
-액션-아케이드=arcade
-캐주얼-아케이드=arcade
-비행-아케이드=arcade
-슈팅-아케이드=arcade
-대전-아케이드=arcade
+액션-아케이드=arcade_action
+캐주얼-아케이드=arcade_casual
+비행-아케이드=arcade_flying
+슈팅-아케이드=arcade_shooting
+대전-아케이드=arcade_fighting
 Play Station=psx
 
 [런처가 폴더로 추정한 기종 이름]
