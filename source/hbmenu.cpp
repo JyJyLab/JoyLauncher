@@ -96,6 +96,15 @@ static std::string LowerStr(std::string s) {
     return s;
 }
 
+// NaGaa95/ARMSX2-nx 인지 (#72). 같은 ARMSX2 계열이라도 PalindromicBreadLoaf/Yadokari(이름 "ARMSX2")는 argv[1] 롬 경로로
+// 바로 부팅하지만, NaGaa95 판(이름 "ARMSX2-nx", 만든이 "PalindromicBreadLoaf & naga")은 런처+코어 구조라 경로 인자를 무시한다.
+// 파일 이름은 바꿀 수 있으므로 NRO 안의 NACP(이름 0x0, 만든이 0x200)로 가린다
+bool IsNagaaArmsx2Nro(const std::string &sdPath) {
+    std::string name = LowerStr(NacpString(sdPath, 0, 0x200));
+    std::string author = LowerStr(NacpString(sdPath, 0x200, 0x100));
+    return name == "armsx2-nx" || (name.find("armsx2") != std::string::npos && author.find("naga") != std::string::npos);
+}
+
 // NACP 이름으로 종류 판별 (대소문자 무시, 포함 검사)
 static HbKind KindOf(const std::string &title) {
     if (title.empty()) return HbKind::None;

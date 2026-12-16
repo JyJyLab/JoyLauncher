@@ -5,6 +5,7 @@
 // 같은 롬 파일은 먼저 읽은 쪽 하나만 사용한다.
 #include "pegasus.h"
 #include "esde.h"
+#include "hbmenu.h"
 
 #include <algorithm>
 #include <cctype>
@@ -551,6 +552,13 @@ static void SaveEmuCache() {
     for (const auto &e : gFoundEmus) o << e.id << "|" << e.label << "|" << e.sys << "|" << e.path << "\n";
 }
 
+// ARMSX2 두 판은 같은 id(armsx2nx, PS2 실행기 자동 선택 공용)로 두고 이름표만 나눔. 실행 방식은 main.cpp LaunchGame 에서
+// NACP 로 다시 가린다 (#72: NaGaa95 판은 롬 경로 인자를 무시)
+static std::string ArmsxLabel(const std::string &id, const std::string &label, const std::string &path) {
+    if (id != "armsx2nx") return label;
+    return IsNagaaArmsx2Nro(path) ? "ARMSX2-nx (NaGaa95)" : "ARMSX2-NX (Yadokari)";
+}
+
 void ScanEmusImpl(bool force) {
     if (!force && gEmusScanned) return;
     gFoundEmus.clear();
@@ -560,7 +568,7 @@ void ScanEmusImpl(bool force) {
         for (const auto &k : kKnownEmus) {
             if (ln != k.file || (k.dir[0] && parent != k.dir)) continue;
             std::string path = dir + "/" + name;
-            if (seen.insert(path).second) gFoundEmus.push_back({k.id, k.label, k.sys, path});
+            if (seen.insert(path).second) gFoundEmus.push_back({k.id, ArmsxLabel(k.id, k.label, path), k.sys, path});
             return;
         }
     };
@@ -600,7 +608,7 @@ void LoadEmusImpl(const std::string &cachePath) {
         if (f.size() != 4) continue;
         struct stat st;
         if (stat(SdReal(f[3]).c_str(), &st) != 0) { missing = true; break; }  // 옮겼거나 지움 -> 다시 탐색
-        gFoundEmus.push_back({f[0], f[1], f[2], f[3]});
+        gFoundEmus.push_back({f[0], ArmsxLabel(f[0], f[1], f[3]), f[2], f[3]});  // 옛 캐시의 이름표도 바로잡음 (#72)
     }
     gEmusScanned = !missing;
     if (missing) ScanEmusImpl(true);

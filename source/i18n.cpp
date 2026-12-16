@@ -163,6 +163,8 @@ const char *const kTable[][2] = {
     {"SD 카드의 /roms 폴더(또는 /JoyLauncher/roots.txt)를 확인하세요", "Check the /roms folder on the SD card (or /JoyLauncher/roots.txt)"},
     {"프로그램이 없습니다: ", "Program not found: "},
     {"실행을 예약하지 못했습니다 · 런처를 다시 시작한 뒤 실행하세요", "Could not schedule the launch · restart the launcher and try again"},
+    {"ARMSX2-nx 코어 없음 · ARMSX2-nx 에서 게임을 한 번 실행한 뒤 다시", "No ARMSX2-nx core · run one game in ARMSX2-nx first"},
+    {"ARMSX2-nx launch.ini 쓰기 실패 · SD 카드를 확인하세요", "Could not write ARMSX2-nx launch.ini · check the SD card"},
     {"이 게임을 실행할 프로그램이 정해지지 않았습니다 · 옵션의 «에뮬레이터 지정» 에서 고르세요", "No program is set to run this game · choose one in Options › Emulator assignment"},
     {"업데이트 확인 중...", "Checking for updates..."},
     {"업데이트 확인 실패: ", "Update check failed: "},

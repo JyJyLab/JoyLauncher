@@ -12,6 +12,8 @@ bool SdExists(const std::string &p);
 // NRO 의 NACP 첫 번째 이름 / 버전 (없으면 빈 값)
 std::string NroTitle(const std::string &sdPath);
 std::string NroVersion(const std::string &sdPath);
+// NaGaa95/ARMSX2-nx (PS2) nro 인지 — NACP 이름·만든이로 판단 (#72)
+bool IsNagaaArmsx2Nro(const std::string &sdPath);
 HbKind CurrentHbmenu();
 const char *HbKindName(HbKind k);
 // selfNro: 런처 nro 의 SD 경로 (예: /switch/joylauncher/joylauncher.nro)

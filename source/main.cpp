@@ -4193,6 +4193,68 @@ static bool LaunchNro(App &a, const Game &g) {
     return ok;
 }
 
+// NaGaa95/ARMSX2-nx (PS2, #72). 이 판의 nro 는 런처(게임 목록 화면)이고 롬 경로 인자를 무시한다. 실제 에뮬(코어)은 그 런처가
+// 처음 게임을 실행할 때 /switch/armsx2-nx/.emu-switch/armsx2_<렌더러>.nro 로 풀어 두고, 코어는 인자 대신
+// /switch/armsx2-nx/launch.ini ([Launch] Path = 게임, Launcher = 끝나면 돌아갈 nro) 를 한 번 읽고 지운다.
+// 그래서 launch.ini 를 직접 쓰고 코어를 바로 예약한다. 코어가 아직 없으면(NaGaa95 런처로 게임을 한 번도 안 돌림) 안내만
+static bool LaunchNagaaArmsx2(App &a, const Game &g, const std::string &launcherNro) {
+    const std::string dir = "/switch/armsx2-nx";
+    // 렌더러: NaGaa95 런처가 쓴 inis/PCSX2.ini [EmuCore/GS] Renderer (14 Vulkan, 12·20 OpenGL, 그 밖 Deko3D)
+    std::string renderer = "18";
+    {
+        std::ifstream in(SdPath(dir + "/inis/PCSX2.ini"));
+        std::string line, sec;
+        while (std::getline(in, line)) {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            if (!line.empty() && line[0] == '[') { sec = line; continue; }
+            if (sec != "[EmuCore/GS]" || line.rfind("Renderer", 0) != 0) continue;
+            size_t eq = line.find('=');
+            if (eq == std::string::npos || line.find_first_not_of(' ', 8) != eq) continue;
+            size_t v = line.find_first_not_of(' ', eq + 1);
+            if (v != std::string::npos) renderer = line.substr(v);
+        }
+    }
+    struct Core { const char *file, *renderer; };
+    const Core want = renderer == "14" ? Core{"armsx2_vulkan", "14"}
+                    : renderer == "12" || renderer == "20" ? Core{"armsx2_opengl", renderer == "20" ? "20" : "12"}
+                    : Core{"armsx2_deko3d", "18"};
+    std::string core, coreRenderer;
+    for (const Core &c : {want, Core{"armsx2_deko3d", "18"}, Core{"armsx2_vulkan", "14"}, Core{"armsx2_opengl", "12"}}) {
+        std::string p = dir + "/.emu-switch/" + c.file + ".nro";
+        if (SdExists(p)) { core = p; coreRenderer = c.renderer; break; }
+    }
+    if (core.empty()) {
+        a.message = T("ARMSX2-nx 코어 없음 · ARMSX2-nx 에서 게임을 한 번 실행한 뒤 다시");
+        a.messageUntil = SDL_GetTicks() + 4000;
+        LogLaunch(a, g, launcherNro, T("실패: ARMSX2-nx 코어 없음 (") + dir + "/.emu-switch)");
+        return false;
+    }
+    if (g.file.find_first_of("\r\n") != std::string::npos) return false;
+    auto sd = [](const std::string &p) { return p.rfind("sdmc:", 0) == 0 ? p : "sdmc:" + p; };
+    // 코어가 끝나면 돌아올 곳: 이 런처 (홈브루 메뉴 자리로 실행됐으면 /hbmenu.nro)
+    std::string back = gLaunchedAsHbmenu ? std::string("sdmc:/hbmenu.nro") : sd(gSelfNro);
+    {
+        std::ofstream o(SdPath(dir + "/launch.ini"), std::ios::trunc);
+        o << "[Launch]\nPath = " << sd(g.file) << "\nLauncher = " << back << "\n\n[EmuCore/GS]\nRenderer = " << coreRenderer << "\n";
+        if (!o) {
+            a.message = T("ARMSX2-nx launch.ini 쓰기 실패 · SD 카드를 확인하세요");
+            a.messageUntil = SDL_GetTicks() + 3000;
+            LogLaunch(a, g, core, T("실패: launch.ini 쓰기"));
+            return false;
+        }
+    }
+    SaveState(a, true);
+    bool ok = ChainLoad(a, core, {});
+    if (ok) {
+        CountPlay(g.file);
+        std::ofstream(gHome + "/cache/game_return") << "1\n";
+    } else {
+        remove(SdPath(dir + "/launch.ini").c_str());
+    }
+    LogLaunch(a, g, core, ok ? std::string(T("실행 예약됨 (ARMSX2-nx 코어, launch.ini)")) : T("실패: ") + a.message);
+    return ok;
+}
+
 static bool LaunchGame(App &a) {
     if (CurCol(a).games.empty()) return false;
     const Game &g = CurCol(a).games[a.sel];
@@ -4211,6 +4273,7 @@ static bool LaunchGame(App &a) {
         LogLaunch(a, g, nro, T("실행 안 함: 앨범(애플릿) 모드"));
         return false;
     }
+    if (IsNagaaArmsx2Nro(nro)) return LaunchNagaaArmsx2(a, g, nro);  // #72 롬 경로 인자를 받지 않는 판
     SaveState(a, true);
     bool ok = ChainLoad(a, nro, {g.file});
     if (ok) {
