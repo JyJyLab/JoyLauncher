@@ -4,6 +4,9 @@
 
 A homebrew game launcher for the Nintendo Switch. Copy an Android **Pegasus ROM pack** to the SD card as-is: Joy Launcher reads `metadata.pegasus.txt`, shows the games by category and launches them with **RetroArch cores / PPSSPP**.
 
+> ☕ **Sponsor** — Korea [ctee](https://ctee.kr/place/jayjay) · International [GitHub Sponsors](https://github.com/sponsors/Angler-JJ-Lee) · [Buy Me a Coffee](https://buymeacoffee.com/jyjy)
+> If Joy Launcher helps you, you can support it — donations go to test devices and development time. There is no paid version; donations only.
+
 > There is also an **Android version** that uses the same themes: the [`android` branch](https://github.com/JyJyLab/JoyLauncher/tree/android) of this repository, releases tagged `android-v…` (Switch releases are tagged `v…`)
 
 ![Categories](docs/images/en_01_categories.png)

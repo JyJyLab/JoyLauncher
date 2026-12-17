@@ -4,6 +4,9 @@
 
 닌텐도 스위치용 홈브루 게임 런처입니다. 안드로이드용 **페가수스(Pegasus) 롬 모음**을 SD 카드에 그대로 복사하면 `metadata.pegasus.txt` 를 읽어 카테고리별로 보여 주고, 고른 게임을 **RetroArch 코어 / PPSSPP** 로 바로 실행합니다.
 
+> ☕ **후원 / Sponsor** — 국내 [크티(ctee)](https://ctee.kr/place/jayjay) · 해외 [GitHub Sponsors](https://github.com/sponsors/Angler-JJ-Lee) · [Buy Me a Coffee](https://buymeacoffee.com/jyjy)
+> 조이런처가 도움이 되었다면 후원으로 응원해 주세요. 시험용 기기 구입과 개발 시간 확보에 쓰입니다. (유료 판매는 하지 않습니다 / no paid version, donations only)
+
 > **안드로이드판**도 있습니다: 같은 테마를 그대로 쓰는 안드로이드용 Joy Launcher — 이 저장소의 [`android` 브랜치](https://github.com/JyJyLab/JoyLauncher/tree/android), 릴리스는 태그 `android-v…` (스위치판 릴리스는 태그 `v…`)
 
 ![카테고리 화면](docs/images/01_categories.png)
