@@ -1,5 +1,6 @@
 #include "hbmenu.h"
 #include "i18n.h"
+#include "safefile.h"
 
 #include <algorithm>
 #include <cctype>
@@ -234,9 +235,9 @@ static bool WriteSphairaReplace(const std::string &value) {
     }
     if (!done) { lines.push_back("[config]"); lines.push_back("replace_hbmenu=" + value); }
     MkdirP("/config/sphaira");
-    std::ofstream out(SdPath(kSphairaCfg));
-    for (auto &l : lines) out << l << "\n";
-    return (bool)out;
+    std::string out;
+    for (auto &l : lines) out += l + "\n";
+    return SafeWrite(SdPath(kSphairaCfg), out);
 }
 
 static bool SphairaOn(const std::string &v) { return v == "1" || LowerStr(v) == "true"; }
@@ -291,12 +292,12 @@ static PrevRecord ReadPrev() {
 
 static void WritePrev(const PrevRecord &r) {
     MkdirP("/JoyLauncher");
-    std::ofstream o(SdPath(kPrev));
+    std::ostringstream o;
     if (r.kind == "nx-hbmenu") o << (r.path == kNxBackup ? std::string("nx-hbmenu") : "nx-hbmenu:" + r.path) << "\n";
     else if (r.kind == "other") o << "other:" << r.path << ":" << r.name << "\n";
     else o << r.kind << "\n";
     if (!r.sphaira.empty()) o << "sphaira_replace=" << r.sphaira << "\n";
-    remove(SdPath(kPrevOld).c_str());
+    if (SafeWrite(SdPath(kPrev), o.str())) remove(SdPath(kPrevOld).c_str());
 }
 
 bool HbInstalledRecord() { return !ReadPrev().kind.empty(); }
@@ -435,7 +436,7 @@ std::string HbCheckOnStart() {
         if (last == sig) return "";
     }
     MkdirP("/JoyLauncher");
-    std::ofstream(SdPath(kNotice)) << sig << "\n";
+    SafeWrite(SdPath(kNotice), sig + "\n");
     if (kind == HbKind::NxHbmenu) {
         std::string bak = BackupNx();
         return Fmt(T("기본 홈브루 메뉴가 nx-hbmenu %s 로 바뀌었습니다 (Atmosphere 업데이트 등). 백업: %s · 옵션(Y)에서 다시 설정할 수 있습니다"),

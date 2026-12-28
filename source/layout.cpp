@@ -177,7 +177,8 @@ z=51
 
 [games.view]
 type=text
-text={view_name}
+text=[ZL/ZR] {view_label}
+hidden_if=applet
 size=22
 color=accent
 rect=150,26,0,0
@@ -370,7 +371,8 @@ z=51
 
 [games.view]
 type=text
-text={view_name}
+text=[ZL/ZR] {view_label}
+hidden_if=applet
 size=16
 color=accent
 rect=90,46,0,0
@@ -866,6 +868,10 @@ void Parse(Layout &l, std::istream &in, bool builtin) {
         std::stable_sort(s->elems.begin(), s->elems.end(), byZ);
         for (auto &e : s->elems) std::stable_sort(e.children.begin(), e.children.end(), byZ);
     }
+    // 요소를 바꾼 테마가 [games.view] 글을 정하지 않았으면 예전처럼 전체 보기에서는 비움 (늘 보이면 테마 글자와 겹칠 수 있음)
+    if (!builtin && l.elemCustom)
+        for (auto &e : l.games.elems)
+            if (e.name == "view" && e.text == "[ZL/ZR] {view_label}") { e.text = "{view_name}"; e.hiddenIf.clear(); }
     if (builtin) l.problems.clear();
 }
 

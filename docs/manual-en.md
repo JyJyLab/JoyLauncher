@@ -191,7 +191,7 @@ Every launch is logged in `/JoyLauncher/launch_log.txt` (last 20); the «Launche
 
 ## 7. Saved game list
 
-The game list is saved in `/JoyLauncher/library.cache` for a fast start, and re-read automatically when ROM folders, list files (including ES-DE `gamelists`), RetroArch cores, folder system settings, `hide_cores` or the launcher version change. If you only added or removed ROM/image/video files, use **"Refresh game list"** in Options.
+The game list is saved in `/JoyLauncher/library.cache` for a fast start, and re-read automatically when ROM folders, list files (including ES-DE `gamelists`), RetroArch cores, folder system settings, `hide_cores` or the launcher version change. If you only added or removed ROM/image/video files, use **"Refresh game list"** in Options. Since 2.0.0 the saved list is shown first and ROM folders are checked in the background; if they changed, the list is reloaded and a notice appears.
 
 ## 8. Themes
 
@@ -263,7 +263,7 @@ Send themes made on a PC over Wi-Fi without taking out the SD card.
 The left and right sticks work like the D-pad, and holding a direction repeats.
 
 - After a game you return to the same game in the list. After exiting (HOME) you start at the top of the categories.
-- **View tabs**: **ZL·ZR** in a game list switch between **All · Favorites · Recently played**.
+- **View tabs**: **ZL·ZR** in a game list switch between **All · Favorites · Recently played**. A panel at the bottom shows the current view and what it lists for 2 seconds. Favorites = games added with −, Recently played = most recent first. Only games in the current category are listed, and changing category returns to All.
 - **Favorites**: press **−** in a game list to add the game to favorites, again to remove it. Favorites get a ★ and appear in a **"Favorites"** category at the top of the category list (only when there are any). Saved in `/JoyLauncher/favorites.txt`, kept across list refreshes. Theme background name: `favorites`.
 
 ![Favorites](images/19_favorites.png)
@@ -278,6 +278,8 @@ The left and right sticks work like the D-pad, and holding a direction repeats.
 
 | Group | Item | |
 |---|---|---|
+| Search games by name · Sort games | | see "Game search and sorting" below (2.0.0+) |
+| Back up · restore saves | | see "Back up · restore saves" below (2.0.0+) |
 | **ROMs & homebrew** | Refresh game list | section 7 |
 | | Extract video frames | section 6 (only when frames are missing) |
 | | Manage Homebrew Favorites | see "Homebrew Favorites" below (green when some nro are added) |
@@ -294,6 +296,27 @@ The left and right sticks work like the D-pad, and holding a direction repeats.
 | Exit (HOME) | | |
 
 ![Options](images/en_03_options.png)
+
+### Game search and sorting (2.0.0+)
+
+- **Search games by name** (Y options) opens the Switch on-screen keyboard. It searches all categories and ignores spaces, letter case, punctuation and word order. Korean initial consonants also work (`ㅅㅍㅁㄹㅇ` → `슈퍼 마리오`). Results open as a "Search: …" list; **B** returns to where you were.
+- **Sort games** (Y options): Name / Recently played / Most launched / Most played time. Stored as `sort=` in `settings.txt`.
+
+### Play time (2.0.0+)
+
+- When you return to the launcher after a game, the time is added. Press **Y** in a game list → «This game» to see play time and launch count.
+- If you close the game from HOME without returning to the launcher, that session is not counted.
+- At most 24 hours are added per session, and time spent in sleep mode may be included.
+
+### Back up · restore saves (2.0.0+)
+
+- «Back up · restore saves» (Y options) copies the saves of RetroArch and the detected standalone emulators to `/JoyLauncher/backup/<date_time>/` on the SD card: saves only, or saves + save states.
+- Press **A** on a stored backup for a confirmation window: **A** restore / **X** delete backup / **B** cancel.
+- Your current saves are backed up automatically before a restore. If that backup fails, nothing is restored.
+- Restoring overwrites files with the same name and leaves files that are not in the backup untouched.
+- Only the latest 5 manual and the latest 5 automatic backups are kept.
+- **RetroArch saves kept in ROM folders are not included.**
+- Backups are on the same SD card, so they do not protect against card failure. Copy the `backup` folder to a PC for important saves.
 
 ### Homebrew Favorites (ports and other nro games)
 
@@ -344,8 +367,9 @@ The interface is available in Korean and English. **Auto** (default) follows the
 | `sound`, `bgm_volume`, `bgm_shuffle` | `common`/`theme`/`off` (Common BGM / Theme BGM / silent), `0`-`100`, `on`/`off` |
 | `effects` | `on` / `off` (screen effects) |
 | `x_button` | `on` / `off` (X opens the homebrew menu) |
+| `sort` | `name` / `recent` / `count` / `time` (game order, 2.0.0+) |
 
-Other files in `/JoyLauncher/`: `homebrew_favorites.txt` holds the nro added to "Homebrew Favorites" (section 9), `favorites.txt` the favorite games, `game_emu.txt` per-game emulators (1.8.0+), `playcount.txt` play counts per game, `categories.txt` and `categories/` the custom categories and their pictures (section 8), `debug_log.txt` the diagnostic log (start, launch, exit, crash; moved to `debug_log_old.txt` above 512 KB, with `debug_state.txt` as its helper; section 11).
+Other files in `/JoyLauncher/`: `homebrew_favorites.txt` holds the nro added to "Homebrew Favorites" (section 9), `favorites.txt` the favorite games, `game_emu.txt` per-game emulators (1.8.0+), `playcount.txt` play counts per game, `playtime.txt` play time per game in seconds and `backup/` the save backups (2.0.0+), `categories.txt` and `categories/` the custom categories and their pictures (section 8), `debug_log.txt` the diagnostic log (start, launch, exit, crash; moved to `debug_log_old.txt` above 512 KB, with `debug_state.txt` as its helper; section 11).
 
 ## 11. Troubleshooting
 

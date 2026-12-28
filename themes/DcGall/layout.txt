@@ -63,7 +63,7 @@ color = navy
 
 [categories.tabs]
 type = text
-text = 전체 갤러리        즐겨찾기        최근 방문
+text = 갤러리 {category_count}개  ·  입갤 후 [ZL/ZR] : 전체글 / 개념글 / 최근 실행
 rect = 36,168,800,0
 size = 20
 
@@ -166,12 +166,127 @@ type = rect
 rect = 28,164,604,46
 color = #eef0f6
 
-[games.tabs]
+[games.view]
+visible = off
+
+# 보기 탭 (ZL/ZR 로 전환): 고른 탭은 남색 칸 + 흰 글자
+[games.tab_all]
 type = text
-text = 전체글       개념글       최근 실행
-rect = 46,176,560,0
+text = 전체글
+rect = 28,164,92,46
+align = center
+valign = center
 size = 20
 color = navy
+hidden_if = {view=all?1:}
+
+[games.tabsel_all]
+type = rect
+rect = 28,164,92,46
+color = navy
+visible_if = {view=all?1:}
+
+[games.tabon_all]
+type = text
+text = 전체글
+rect = 28,164,92,46
+align = center
+valign = center
+size = 20
+font = bold
+color = #ffffff
+visible_if = {view=all?1:}
+z = 21
+
+[games.tab_fav]
+type = text
+text = 개념글
+rect = 120,164,108,46
+align = center
+valign = center
+size = 20
+color = navy
+hidden_if = {view=fav?1:}
+
+[games.tabsel_fav]
+type = rect
+rect = 120,164,108,46
+color = navy
+visible_if = {view=fav?1:}
+
+[games.tabon_fav]
+type = text
+text = 개념글
+rect = 120,164,108,46
+align = center
+valign = center
+size = 20
+font = bold
+color = #ffffff
+visible_if = {view=fav?1:}
+z = 21
+
+[games.tab_recent]
+type = text
+text = 최근 실행
+rect = 228,164,112,46
+align = center
+valign = center
+size = 20
+color = navy
+hidden_if = {view=recent?1:}
+
+[games.tabsel_recent]
+type = rect
+rect = 228,164,112,46
+color = navy
+visible_if = {view=recent?1:}
+
+[games.tabon_recent]
+type = text
+text = 최근 실행
+rect = 228,164,112,46
+align = center
+valign = center
+size = 20
+font = bold
+color = #ffffff
+visible_if = {view=recent?1:}
+z = 21
+
+[games.tabkey]
+type = text
+text = [ZL/ZR] 보기 전환
+rect = 620,164,0,46
+align = right
+valign = center
+size = 18
+color = navy
+
+# 빈 보기 안내 (기본 안내는 흰 글자라 안 보여 [strings] 에서 끔)
+[games.empty_fav]
+type = text
+text = 개념글이 없습니다
+visible_if = {view=fav?1:}
+rect = 28,400,604,40
+align = center
+valign = center
+size = 20
+color = dim
+hidden_if = count
+z = 20
+
+[games.empty_recent]
+type = text
+text = 최근 실행한 게임이 없습니다
+visible_if = {view=recent?1:}
+rect = 28,400,604,40
+align = center
+valign = center
+size = 20
+color = dim
+hidden_if = count
+z = 20
 
 [games.head]
 type = text
@@ -297,3 +412,14 @@ color = #444444
 [strings]
 hint.categories = [A] 입갤    [B] 탈갤    [X] 홈브류    [Y] 갤 설정    ▲▼◀▶ 이동
 hint.games = [A] 실행   [B] 갤 목록   [L/R] 갤 이동   [-] 개념 보내기   [X] 홈브류   [Y] 옵션
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
+
+[strings.en]
+개념글이 없습니다 = No favorites yet
+최근 실행한 게임이 없습니다 = No recently played games yet
+전체글 = All
+개념글 = Favorites
+최근 실행 = Recent
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =

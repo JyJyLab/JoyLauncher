@@ -178,8 +178,11 @@ hint.categories = [X] 홈브루    [Y] 옵션    [B] 종료    [A] 열기
 hint.games = [-] 즐겨찾기    [ZL/ZR] 보기 전환    [X] 홈브루    [Y] 옵션    [B] 돌아가기    [A] 시작
 
 [strings.en]
-{view=fav?즐겨찾기한 게임이 아직 없어요:}{view=recent?최근에 실행한 게임이 아직 없어요:} = {view=fav?No favorites yet:}{view=recent?No recently played games yet:}
-{view=fav?게임을 고르고 [-] 버튼을 누르면 여기에 모여요:}{view=recent?게임을 실행하면 여기에 차례로 쌓여요:} = {view=fav?Select a game and press [-] to add it here:}{view=recent?Games you play will show up here:}
+즐겨찾기한 게임이 아직 없어요 = No favorites yet
+최근에 실행한 게임이 아직 없어요 = No recently played games yet
+게임을 고르고 [-] 버튼을 누르면 여기에 모여요 = Select a game and press [-] to add it here
+게임을 실행하면 여기에 차례로 쌓여요 = Games you play will show up here
+전체 = All
 # 보기 전환(ZL/ZR) 했을 때 빈 보기 안내문 숨김
 즐겨찾기한 게임이 없습니다 =
 실행한 게임이 없습니다 =
@@ -386,25 +389,36 @@ size = 17
 color = text
 z = 50
 
-# 보기 전환(ZL/ZR) 표시: 즐겨찾기·최근 실행 보기일 때 기종명 아래에 하늘색 알약
+# 보기 전환(ZL/ZR) 표시: 지금 보기(전체·즐겨찾기·최근 실행)를 기종명 아래 하늘색 알약에 늘 표시
 [games.viewpill]
 type = image
 file = ui/pill.png
 fit = stretch
 rect = 34,122,150,34
-visible_if = {view=all?:1}
 z = 50
 
-[games.viewpill_text]
+[games.viewpill_all]
 type = text
-text = {view_name}
+text = 전체
+visible_if = {view=all?1:}
 rect = 34,122,150,34
 align = center
 valign = center
 size = 17
 font = bold
 color = #ffffff
+z = 51
+
+[games.viewpill_text]
+type = text
+text = {view_name}
 visible_if = {view=all?:1}
+rect = 34,122,150,34
+align = center
+valign = center
+size = 17
+font = bold
+color = #ffffff
 z = 51
 
 # 빈 보기 안내 (게임이 하나도 없을 때)
@@ -424,9 +438,10 @@ visible_if = {view=recent?1:}
 hidden_if = count
 z = 50
 
-[games.empty_title]
+[games.empty_fav_title]
 type = text
-text = {view=fav?즐겨찾기한 게임이 아직 없어요:}{view=recent?최근에 실행한 게임이 아직 없어요:}
+text = 즐겨찾기한 게임이 아직 없어요
+visible_if = {view=fav?1:}
 rect = 0,334,720,36
 align = center
 valign = center
@@ -435,9 +450,34 @@ color = text
 hidden_if = count
 z = 50
 
-[games.empty_sub]
+[games.empty_recent_title]
 type = text
-text = {view=fav?게임을 고르고 [-] 버튼을 누르면 여기에 모여요:}{view=recent?게임을 실행하면 여기에 차례로 쌓여요:}
+text = 최근에 실행한 게임이 아직 없어요
+visible_if = {view=recent?1:}
+rect = 0,334,720,36
+align = center
+valign = center
+size = 20
+color = text
+hidden_if = count
+z = 50
+
+[games.empty_fav_sub]
+type = text
+text = 게임을 고르고 [-] 버튼을 누르면 여기에 모여요
+visible_if = {view=fav?1:}
+rect = 0,378,720,28
+align = center
+valign = center
+size = 15
+color = dim
+hidden_if = count
+z = 50
+
+[games.empty_recent_sub]
+type = text
+text = 게임을 실행하면 여기에 차례로 쌓여요
+visible_if = {view=recent?1:}
 rect = 0,378,720,28
 align = center
 valign = center

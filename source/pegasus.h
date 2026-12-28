@@ -1,5 +1,6 @@
 // 페가수스 metadata.pegasus.txt 파서 (Joy Launcher 용 최소 구현)
 #pragma once
+#include <atomic>
 #include <map>
 #include <set>
 #include <string>
@@ -46,7 +47,11 @@ std::vector<Collection> LoadLibrary(const std::vector<std::string> &rootDirs, st
 void SetEsdeHint(const std::string &path);
 
 // 게임 목록 저장/불러오기. 서명(sig)이 같을 때만 저장된 목록을 쓴다.
+// 서명 = 앞부분(버전·코어·에뮬·설정, 빠름) + TAB + 폴더 부분(롬 폴더 구성, 느림 — 다른 스레드에서 불러도 됨)
+std::string LibrarySignatureBase(const std::vector<std::string> &rootDirs);
+std::string LibraryFolderSignature(const std::vector<std::string> &rootDirs, const std::atomic<bool> *cancel = nullptr);
 std::string LibrarySignature(const std::vector<std::string> &rootDirs);
+bool ReadCacheSignature(const std::string &path, std::string &base, std::string &folder);  // 저장된 목록의 서명
 bool SaveLibraryCache(const std::string &path, const std::string &sig, const std::vector<Collection> &cols);
 // trust = true: 변경 확인(sig) 없이 저장된 목록을 그대로 씀 (게임을 하고 돌아온 직후)
 bool LoadLibraryCache(const std::string &path, const std::string &sig, std::vector<Collection> &cols, bool trust = false);

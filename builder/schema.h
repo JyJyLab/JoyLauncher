@@ -113,7 +113,7 @@ static const Placeholder kPlaceholders[] = {
     {"{name}", "칸 항목 이름 (카테고리 또는 게임)"}, {"{short}", "약칭 (shortname·폴더)"}, {"{system}", "ES-DE 기종 이름"},
     {"{num}", "칸 번호 (1부터)"}, {"{num_desc}", "칸 번호 (거꾸로, 게시판 번호)"}, {"{fav}", "즐겨찾기면 ★"},
     {"{playcount}", "실행 횟수"}, {"{lastplayed}", "마지막 실행 날짜"}, {"{selected}", "선택된 칸이면 1"},
-    {"{view}", "보기 (all / fav / recent)"}, {"{view_name}", "보기 이름 (전체면 빈칸)"}, {"{view_count}", "보기의 게임 수"},
+    {"{view}", "보기 (all / fav / recent)"}, {"{view_name}", "보기 이름 (전체면 빈칸)"}, {"{view_label}", "보기 이름 (전체도 표시, 스위치 2.0.0~)"}, {"{view_count}", "보기의 게임 수"},
     {"{view=fav?[개념글]:개념글}", "보기가 즐겨찾기면 강조"},
     {"{clock}", "시각"}, {"{date}", "날짜"}, {"{hint}", "조작 도움말"}, {"{app}", "Joy Launcher"}, {"{version}", "버전"},
     {"{developer,year,players,genre| · }", "값 있는 것만 · 로 잇기"}, {"{fav?★ 개념글:☆ 개념 보내기}", "조건: 값이 있으면 앞, 없으면 뒤"},

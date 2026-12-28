@@ -158,14 +158,21 @@ PC엔진 = PC Engine
 즐겨찾기 = Favorites
 
 [strings]
-# 보기 전환(ZL/ZR) 했을 때 빈 보기 안내문 숨김
+# 보기 전환(ZL/ZR) 했을 때 기본 안내문 숨김 (테마가 [games.empty_*] 로 따로 안내)
 즐겨찾기한 게임이 없습니다 =
 실행한 게임이 없습니다 =
 hint.categories = [A] 열기    [B] 종료    [X] BGM    [Y] 옵션    ◀▶ 선택
 hint.games = [A] 실행   [B] 뒤로   [X] BGM   [Y] 옵션   [L/R] 카테고리   [ZL/ZR] 보기 전환   [-] 즐겨찾기
 
 [strings.en]
-# 보기 전환(ZL/ZR) 했을 때 빈 보기 안내문 숨김
+즐겨찾기한 게임이 아직 없습니다 = No favorites yet
+최근에 실행한 게임이 아직 없습니다 = No recently played games yet
+게임을 고르고 [-] 를 누르면 여기에 모입니다 = Select a game and press [-] to add it here
+게임을 실행하면 최근 순서로 쌓입니다 = Games you play will show up here
+전체 = All
+즐겨찾기 = Favorites
+최근 실행 = Recent
+# 보기 전환(ZL/ZR) 했을 때 기본 안내문 숨김 (테마가 [games.empty_*] 로 따로 안내)
 즐겨찾기한 게임이 없습니다 =
 실행한 게임이 없습니다 =
 
@@ -356,6 +363,57 @@ type = rect
 rect = 266,208,110,3
 color = accent
 visible_if = {view=recent?1:}
+
+# 빈 보기 안내 (기본 안내 대신 목록 자리에)
+[games.empty_fav_title]
+type = text
+text = 즐겨찾기한 게임이 아직 없습니다
+visible_if = {view=fav?1:}
+rect = 34,380,540,36
+align = center
+valign = center
+size = 24
+font = bold
+color = text
+hidden_if = count
+z = 50
+
+[games.empty_recent_title]
+type = text
+text = 최근에 실행한 게임이 아직 없습니다
+visible_if = {view=recent?1:}
+rect = 34,380,540,36
+align = center
+valign = center
+size = 24
+font = bold
+color = text
+hidden_if = count
+z = 50
+
+[games.empty_fav_sub]
+type = text
+text = 게임을 고르고 [-] 를 누르면 여기에 모입니다
+visible_if = {view=fav?1:}
+rect = 34,422,540,30
+align = center
+valign = center
+size = 17
+color = dim
+hidden_if = count
+z = 50
+
+[games.empty_recent_sub]
+type = text
+text = 게임을 실행하면 최근 순서로 쌓입니다
+visible_if = {view=recent?1:}
+rect = 34,422,540,30
+align = center
+valign = center
+size = 17
+color = dim
+hidden_if = count
+z = 50
 
 [games.list]
 style = text
