@@ -213,15 +213,15 @@ visible = off
 [categories.avatar]
 type = image
 file = ui/profile.png
-rect = 56,35,56,56
+rect = 48,26,72,72
 z = 50
 
 [categories.profile]
 type = text
 text = JoyLauncher - Switch in Switch
-rect = 126,41,640,44
+rect = 136,38,680,48
 valign = center
-size = 28
+size = 34
 color = text
 z = 50
 
@@ -229,17 +229,17 @@ z = 50
 [categories.clock]
 type = text
 text = {clock}
-rect = 886,43,180,40
+rect = 866,38,190,48
 align = right
 valign = center
-size = 24
+size = 32
 color = text
 z = 50
 
 [categories.wifi]
 type = image
 file = ui/wifi.png
-rect = 1078,52,28,22
+rect = 1070,51,28,22
 z = 50
 
 [categories.battery]
@@ -251,14 +251,14 @@ z = 50
 [categories.list]
 style = carousel
 direction = horizontal
-rect = 0,193,1280,259
-item_size = 259,259
-spacing = 271
-visible_items = 9
+rect = 0,172,1280,348
+item_size = 348,348
+spacing = 362
+visible_items = 7
 scroll_mode = edge
 edge_fade = off
 edge_fit = align
-edge_margin = 96
+edge_margin = 80
 center_scale = 1.0
 side_scale = 1.0
 side_alpha = 255
@@ -274,10 +274,10 @@ anim_ms = 150
 [categories.list.name]
 type = text
 text = {name}
-rect = -90,-53,439,40
+rect = -60,-60,468,50
 align = center
 valign = center
-size = 24
+size = 36
 color = accent
 scroll = on
 state = selected
@@ -287,25 +287,25 @@ z = 50
 [categories.btn1]
 type = image
 file = ui/btn_homebrew.png
-rect = 428,504,100,100
+rect = 434,538,92,92
 z = 40
 
 [categories.btn2]
 type = image
 file = ui/btn_fav.png
-rect = 536,504,100,100
+rect = 542,538,92,92
 z = 40
 
 [categories.btn3]
 type = image
 file = ui/btn_options.png
-rect = 644,504,100,100
+rect = 650,538,92,92
 z = 40
 
 [categories.btn4]
 type = image
 file = ui/btn_power.png
-rect = 752,504,100,100
+rect = 758,538,92,92
 z = 40
 
 # 바닥 줄
@@ -322,8 +322,8 @@ rect = 56,677,50,26
 z = 50
 
 [categories.hint]
-rect = 1225,673,0,0
-size = 20
+rect = 1235,668,0,0
+size = 27
 color = text
 align = right
 z = 50
@@ -371,9 +371,9 @@ z = 50
 [games.name]
 type = text
 text = {category}
-rect = 131,30,640,44
+rect = 131,26,700,52
 valign = center
-size = 28
+size = 38
 color = text
 scroll = on
 z = 50
@@ -381,10 +381,10 @@ z = 50
 [games.lr]
 type = text
 text = [L/R] 기종 변경
-rect = 1235,30,0,44
+rect = 1235,26,0,52
 align = right
 valign = center
-size = 20
+size = 26
 color = text
 z = 50
 
@@ -393,17 +393,17 @@ z = 50
 type = image
 file = ui/pill.png
 fit = stretch
-rect = 93,122,150,34
+rect = 60,92,190,44
 z = 50
 
 [games.viewpill_all]
 type = text
 text = 전체
 visible_if = {view=all?1:}
-rect = 93,122,150,34
+rect = 60,92,190,44
 align = center
 valign = center
-size = 17
+size = 25
 font = bold
 color = #ffffff
 z = 51
@@ -412,10 +412,10 @@ z = 51
 type = text
 text = {view_name}
 visible_if = {view=all?:1}
-rect = 93,122,150,34
+rect = 60,92,190,44
 align = center
 valign = center
-size = 17
+size = 25
 font = bold
 color = #ffffff
 z = 51
@@ -441,10 +441,10 @@ z = 50
 type = text
 text = 즐겨찾기한 게임이 아직 없어요
 visible_if = {view=fav?1:}
-rect = 0,334,1280,36
+rect = 0,330,1280,48
 align = center
 valign = center
-size = 24
+size = 34
 color = text
 hidden_if = count
 z = 50
@@ -453,10 +453,10 @@ z = 50
 type = text
 text = 최근에 실행한 게임이 아직 없어요
 visible_if = {view=recent?1:}
-rect = 0,334,1280,36
+rect = 0,330,1280,48
 align = center
 valign = center
-size = 24
+size = 34
 color = text
 hidden_if = count
 z = 50
@@ -465,10 +465,10 @@ z = 50
 type = text
 text = 게임을 고르고 [-] 버튼을 누르면 여기에 모여요
 visible_if = {view=fav?1:}
-rect = 0,378,1280,28
+rect = 0,386,1280,38
 align = center
 valign = center
-size = 18
+size = 25
 color = dim
 hidden_if = count
 z = 50
@@ -477,10 +477,10 @@ z = 50
 type = text
 text = 게임을 실행하면 여기에 차례로 쌓여요
 visible_if = {view=recent?1:}
-rect = 0,378,1280,28
+rect = 0,386,1280,38
 align = center
 valign = center
-size = 18
+size = 25
 color = dim
 hidden_if = count
 z = 50
@@ -489,20 +489,20 @@ z = 50
 type = text
 text = {index} / {count}
 visible_if = count
-rect = 1235,127,0,26
+rect = 1220,96,0,36
 align = right
 valign = center
-size = 16
+size = 26
 color = text
 z = 50
 
 [games.list]
 style = grid
-rect = 93,167,1089,452
-columns = 6
-rows = 2
-peek = 0.5
-gap = 9,9
+rect = 60,150,1160,472
+columns = 4
+rows = 1
+peek = 0.65
+gap = 16,16
 image = boxart
 padding = 0
 card_color = #d6d6d6
@@ -520,60 +520,34 @@ anim_ms = 150
 type = image
 file = ui/balloon_down.png
 fit = stretch
-rect = -38,178,250,62
+rect = -10,268,298,80
 state = selected
-visible_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}{num=6?1:}
 z = 5
 
 [games.list.bt_dn]
 type = text
 text = {title}
-rect = -26,188,226,48
+rect = 4,282,270,60
 align = center
 valign = center
-size = 20
+size = 30
 color = accent
 scroll = on
 state = selected
-visible_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}{num=6?1:}
 z = 6
 
-[games.list.balloon_up]
-type = image
-file = ui/balloon_up.png
-fit = stretch
-rect = -38,-70,250,62
-state = selected
-hidden_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}{num=6?1:}
-z = 5
-
-[games.list.bt_up]
-type = text
-text = {title}
-rect = -26,-70,226,48
-align = center
-valign = center
-size = 20
-color = accent
-scroll = on
-state = selected
-hidden_if = {num=1?1:}{num=2?1:}{num=3?1:}{num=4?1:}{num=5?1:}{num=6?1:}
-z = 6
-
-# 박스아트가 없는 게임: 칸 가운데에 기기 그림 + 제목
-# (박스아트 아래에 깔리므로 그림이 있는 게임에서는 박스아트가 덮어 안 보임)
 [games.list.noart_icon]
 type = image
 file = ui/noart.png
-rect = 40,44,40,21
+rect = 50,60,70,36
 z = -1
 
 [games.list.noart_title]
 type = text
 text = {title}
-rect = 40,74,94,66
+rect = 50,112,180,130
 wrap = on
-size = 15
+size = 28
 font = bold
 color = #6a6a6a
 selected_color = #2d2d2d
@@ -601,8 +575,8 @@ rect = 56,677,50,26
 z = 50
 
 [games.hint]
-rect = 1225,673,0,0
-size = 20
+rect = 1235,671,0,0
+size = 24
 color = text
 align = right
 z = 50

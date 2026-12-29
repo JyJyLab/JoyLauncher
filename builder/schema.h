@@ -10,7 +10,7 @@ enum PropKind { PK_BOOL, PK_INT, PK_FLOAT, PK_RECT, PK_INT2, PK_INT4, PK_COLOR, 
 enum : unsigned {
     TR = 1 << (int)ElemType::Rect, TI = 1 << (int)ElemType::Image, TT = 1 << (int)ElemType::Text, TL = 1 << (int)ElemType::List,
     TP = 1 << (int)ElemType::Preview, TM = 1 << (int)ElemType::Media, TN = 1 << (int)ElemType::Info,
-    TB = 1 << (int)ElemType::Battery, TG = 1 << (int)ElemType::Pager, TALL = 0x1FF,
+    TB = 1 << (int)ElemType::Battery, TG = 1 << (int)ElemType::Pager, TF = 1 << (int)ElemType::Reflect, TALL = 0x3FF,
     CHILD_ONLY = 1 << 12,  // 칸 안 요소에서만
 };
 
@@ -50,13 +50,17 @@ static const PropDef kProps[] = {
     {"folder", PK_FOLDER, TI | TL, "아이콘 폴더", nullptr, "source=icon (목록은 image=icon) 일 때 찾을 폴더. 기본 icons", "그림"},
     {"fallback", PK_FILE, TI, "없을 때 그림", nullptr, nullptr, "그림"},
     {"fit", PK_CHOICE, TI, "맞추기", "contain|cover|stretch", "contain 안에 맞춤 / cover 가득(잘림) / stretch 늘림", "그림"},
-    {"alpha", PK_INT, TI, "불투명도 (0~255)", nullptr, nullptr, "그림"},
+    {"alpha", PK_INT, TI | TF, "불투명도 (0~255)", nullptr, "바닥 반사: 비친 그림의 진하기 (기본 80)", "그림"},
     {"dim", PK_INT, TI, "어둡게 (0~255)", nullptr, nullptr, "그림"},
     {"tint", PK_COLOR, TI, "색 입히기", nullptr, nullptr, "그림"},
+    {"motion", PK_CHOICE, TI, "바뀔 때 움직임", "none|left|right|up|down", "그림이 바뀔 때 이 방향 화면 밖으로 나갔다가 새 그림으로 들어옴 (스위치 v2.0.1)", "그림"},
+    {"motion_ms", PK_INT, TI, "움직임 시간 (ms)", nullptr, "나가는 시간 = 들어오는 시간, 0~3000 (기본 320)", "그림"},
+    {"blur", PK_INT, TF, "흐림 (0~3)", nullptr, "0 또렷 / 3 가장 흐림 (기본 2)", "바닥 반사"},
     // 목록
     {"style", PK_CHOICE, TL, "목록 모양", "text|grid|carousel", "text 줄 목록 / grid 격자 / carousel 캐러셀(가운데 크게)", "목록"},
     {"rows", PK_INT, TL | TP, "줄 수", nullptr, "0 = 높이에서 계산", "목록"},
-    {"peek", PK_FLOAT, TL, "반쯤 보이는 아랫줄", nullptr, "격자 0~0.95 (0.5 = 반 줄, 커서는 안 감)", "목록"},
+    {"peek", PK_FLOAT, TL, "반쯤 보이는 다음 줄", nullptr, "격자 0~0.95 (0.5 = 반 줄, 커서는 안 감). flow = columns 면 양옆 열(왼쪽은 자리 밖)", "목록"},
+    {"flow", PK_CHOICE, TL, "격자 채우는 방향", "rows|columns", "rows = 가로로 채우고 위아래로 넘김 / columns = 세로로 채우고 옆으로 넘김 (스위치 v2.0.1)", "목록"},
     {"columns", PK_INT, TL | TP, "열 수 (격자)", nullptr, nullptr, "목록"},
     {"row_height", PK_FLOAT, TL, "줄 높이", nullptr, nullptr, "목록"},
     {"gap", PK_INT2, TL | TP, "칸 간격 가로·세로", nullptr, nullptr, "목록"},
@@ -64,7 +68,8 @@ static const PropDef kProps[] = {
     {"text_offset", PK_INT2, TL, "글자 위치 (x, y)", nullptr, "y = -1 세로 가운데", "목록"},
     {"label", PK_CHOICE, TL, "이름 글자", "auto|on|off", "off = 이름을 그리지 않음 (칸 안 요소로 직접 배치)", "목록"},
     {"label_height", PK_INT, TL, "이름 글자 높이", nullptr, nullptr, "목록"},
-    {"image", PK_CHOICE, TL, "칸 그림 (격자)", "|icon|boxart|screenshot|logo|background|none", nullptr, "목록"},
+    {"image", PK_CHOICE, TL, "칸 그림 (격자)", "|icon|boxart|screenshot|logo|background|none", "screenshot = 화면 사진 (없으면 박스)", "목록"},
+    {"image_fit", PK_CHOICE, TL, "칸 그림 맞추기", "contain|cover", "contain 안에 맞춤 / cover 가득 (넘치면 잘림, 스위치 v2.0.1)", "목록"},
     {"padding", PK_INT4, TL, "칸 안쪽 여백", nullptr, nullptr, "목록"},
     {"card", PK_FILE, TL, "칸 바탕 그림", nullptr, nullptr, "목록"},
     {"card_color", PK_COLOR, TL, "칸 바탕색", nullptr, nullptr, "목록"},
@@ -111,6 +116,7 @@ static const Placeholder kPlaceholders[] = {
     {"{longtitle}", "긴 제목"}, {"{developer}", "제작사"}, {"{year}", "연도"}, {"{release}", "발매일"}, {"{players}", "인원"},
     {"{genre}", "장르"}, {"{meta}", "제작사 · 연도 · 인원"}, {"{description}", "설명"}, {"{file}", "롬 파일 이름"},
     {"{name}", "칸 항목 이름 (카테고리 또는 게임)"}, {"{short}", "약칭 (shortname·폴더)"}, {"{system}", "ES-DE 기종 이름"},
+    {"{maker}", "기종 제조사 (스위치 2.0.1~)"}, {"{system_year}", "기종 발매 연도 (스위치 2.0.1~)"}, {"{system_full}", "기종 정식 이름 (스위치 2.0.1~)"},
     {"{num}", "칸 번호 (1부터)"}, {"{num_desc}", "칸 번호 (거꾸로, 게시판 번호)"}, {"{fav}", "즐겨찾기면 ★"},
     {"{playcount}", "실행 횟수"}, {"{lastplayed}", "마지막 실행 날짜"}, {"{selected}", "선택된 칸이면 1"},
     {"{view}", "보기 (all / fav / recent)"}, {"{view_name}", "보기 이름 (전체면 빈칸)"}, {"{view_label}", "보기 이름 (전체도 표시, 스위치 2.0.0~)"}, {"{view_count}", "보기의 게임 수"},
@@ -119,5 +125,5 @@ static const Placeholder kPlaceholders[] = {
     {"{developer,year,players,genre| · }", "값 있는 것만 · 로 잇기"}, {"{fav?★ 개념글:☆ 개념 보내기}", "조건: 값이 있으면 앞, 없으면 뒤"},
 };
 
-static const char *kTypeNames[] = {"rect", "image", "text", "list", "preview", "media", "info", "battery", "pager"};
-static const char *kTypeKo[] = {"네모", "그림", "글자", "목록", "미리보기", "사진", "정보", "배터리", "쪽 표시"};
+static const char *kTypeNames[] = {"rect", "image", "text", "list", "preview", "media", "info", "battery", "pager", "reflect"};
+static const char *kTypeKo[] = {"네모", "그림", "글자", "목록", "미리보기", "사진", "정보", "배터리", "쪽 표시", "바닥 반사"};

@@ -698,6 +698,7 @@ static const ThemePack kPacks[] = {
     {"ArchivePlay", "아카이브플레이테마", "Archive Play Theme", "아카이브 플레이", "Archive / Play"},
     {"SwitchInSwitch", "스위치속스위치테마", "Switch in Switch Theme", "", ""},
     {"SwitchInSwitchDark", "스위치속스위치테마 - 다크", "Switch in Switch Theme - Dark", "", ""},
+    {"NoanGallery", "노안갤러리테마", "Noan Gallery Theme", "노안 갤러리", "NOAN GALLERY"},
 };
 static const int kPackCount = (int)(sizeof(kPacks) / sizeof(kPacks[0]));
 
@@ -748,9 +749,14 @@ static std::string ThemeTitle(const std::string &folder) {
     return folder;
 }
 
+// motion 그림의 지금 상태 (요소 이름별, 테마를 바꾸면 비움)
+struct ImgMotion { std::string cur; float p = 1; Uint32 last = 0; bool init = false; };
+static std::map<std::string, ImgMotion> gImgMotion;
+
 static void LoadTheme(const std::string &name) {
     SetStringOverrides(nullptr, nullptr);  // gTheme 를 바꾸기 전에 (문구 표가 사라짐)
     gTheme = Theme();
+    gImgMotion.clear();
     LayoutDefault(gTheme.layout);
     gThemeSerial++;
     gThemeName.clear();
@@ -2385,6 +2391,14 @@ static bool PlaceValue(App &a, const std::string &k, const DrawCtx &c, std::stri
             if (v.empty()) v = c.col->shortName.empty() && !c.col->folders.empty() ? c.col->folders[0] : c.col->shortName;
         }
     }
+    else if (k == "maker" || k == "system_year" || k == "system_full") {  // 기종 정보 (v2.0.1, 모르면 빈 값)
+        if (c.col) {
+            const EsdeInfo *in = nullptr;
+            for (const std::string &n : {c.col->name, c.col->shortName, c.col->folders.empty() ? std::string() : c.col->folders[0]})
+                if (!in) in = EsdeSystemInfo(EsdeSystemName(LowerAscii(n)));
+            if (in) v = k == "system_year" ? in->year : k == "system_full" ? in->full : CurrentLang() == Lang::En ? in->makerEn : in->makerKo;
+        }
+    }
     else if (k == "num") v = std::to_string(c.item ? c.itemIdx + 1 : c.index);
     else if (k == "num_desc") v = std::to_string(c.item ? c.itemCount - c.itemIdx : c.count - c.index + 1);
     else if (k == "selected") v = c.item ? (c.itemSel ? "1" : "") : "1";
@@ -2466,6 +2480,32 @@ static bool ElemShown(App &a, const Elem &e, const DrawCtx &c) {
     return true;
 }
 
+// 그림이 바뀔 때 화면 밖으로 숨었다 나오는 움직임 (motion, v2.0.1). 두 화면에 같은 이름의 요소가 있으면 상태를 같이 씀.
+// path 를 지금 보일 그림으로 바꾸고, 숨은 정도(0 제자리 ~ 1 화면 밖)를 돌려줌
+static float MotionStep(App &a, const Elem &e, std::string &path) {
+    ImgMotion &m = gImgMotion[e.name];
+    Uint32 now = SDL_GetTicks();
+    float dt = std::min((float)(now - m.last), 50.0f);
+    m.last = now;
+    if (!AnimOn() || e.motionMs <= 0) {
+        m.cur = path;
+        m.p = 0;
+        m.init = true;
+        return 0;
+    }
+    if (!m.init) { m.cur = path; m.init = true; }
+    if (m.cur.empty() && !path.empty()) { m.cur = path; m.p = 1; }  // 그림 없던 자리: 나갈 것이 없으니 바로 들어옴
+    float d = dt / e.motionMs;
+    if (m.cur != path) {
+        m.p = std::min(1.0f, m.p + d);
+        if (m.p >= 1 && now - a.selChanged >= 120) m.cur = path;  // 빠르게 넘기는 동안은 숨어 있다가 멈춘 기종만 나옴
+    } else {
+        m.p = std::max(0.0f, m.p - d);
+    }
+    path = m.cur;
+    return m.p * m.p;  // 나갈 때 점점 빠르게, 나올 때 점점 느리게
+}
+
 static void DrawElemImage(App &a, const Elem &e, const DrawCtx &c) {
     if (e.source == "background") {
         // 카테고리(플랫폼)별 배경. 그 카테고리 배경이 없으면 fallback 그림, 그것도 없으면 배경 없이
@@ -2512,6 +2552,15 @@ static void DrawElemImage(App &a, const Elem &e, const DrawCtx &c) {
     else if (e.source == "screenshot") { path = c.game ? GameShot(*c.game, SDL_GetTicks() - a.selChanged > 250) : ""; gameImg = true; }
     else path = ThemeFile(e.file);
     if (path.empty()) { path = ThemeFile(e.fallback); gameImg = false; }
+    int ox = 0, oy = 0;
+    if (e.motion && !c.item && !gameImg && e.w > 0 && e.h > 0) {
+        float k = MotionStep(a, e, path);
+        if (e.motion == 1) ox = -(int)lroundf(k * (e.x + e.w));
+        else if (e.motion == 2) ox = (int)lroundf(k * (W - e.x));
+        else if (e.motion == 3) oy = -(int)lroundf(k * (e.y + e.h));
+        else oy = (int)lroundf(k * (H - e.y));
+        if (k >= 1) return;
+    }
     if (path.empty()) return;
     SDL_Texture *t;
     if (gameImg) {
@@ -2527,10 +2576,10 @@ static void DrawElemImage(App &a, const Elem &e, const DrawCtx &c) {
         SDL_Color tc = LC(e.tint);
         SDL_SetTextureColorMod(t, tc.r, tc.g, tc.b);
     }
-    DrawFit(a, t, e.x, e.y, e.w, e.h, e.fit, e.align, e.valign);
+    DrawFit(a, t, e.x + ox, e.y + oy, e.w, e.h, e.fit, e.align, e.valign);
     if (e.alpha < 255) SDL_SetTextureAlphaMod(t, 255);
     if (e.hasTint) SDL_SetTextureColorMod(t, 255, 255, 255);
-    if (e.dim > 0) Fill(a, e.x, e.y, e.w, e.h, {0, 0, 0, (Uint8)e.dim});
+    if (e.dim > 0) Fill(a, e.x + ox, e.y + oy, e.w, e.h, {0, 0, 0, (Uint8)e.dim});
 }
 
 static void DrawElemText(App &a, const Elem &e, const DrawCtx &c) {
@@ -2813,15 +2862,16 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         cw = e.itemW > 0 ? e.itemW : hz ? (int)(e.h / std::max(1.0f, e.centerScale)) : (int)(e.w / std::max(1.0f, e.centerScale));
         ch = e.itemH > 0 ? e.itemH : hz ? (int)(e.h / std::max(1.0f, e.centerScale)) : std::max(8, cw / 3);
     } else {
-        cw = std::max(1, (e.w - e.gapX * (cols - 1)) / cols);
-        ch = std::max(1, (int)((e.h - e.gapY * (rows - 1 + e.peek)) / (rows + e.peek)));
+        bool fc = e.flow == 1;  // 옆으로 넘기는 격자: peek 은 오른쪽
+        cw = std::max(1, fc ? (int)((e.w - e.gapX * (cols - 1 + e.peek)) / (cols + e.peek)) : (e.w - e.gapX * (cols - 1)) / cols);
+        ch = std::max(1, fc ? (e.h - e.gapY * (rows - 1)) / rows : (int)((e.h - e.gapY * (rows - 1 + e.peek)) / (rows + e.peek)));
     }
     std::string kind = e.image.empty() ? (c.games ? "boxart" : "icon") : e.image;
     float maxSc = carousel ? std::max(1.0f, std::max(e.centerScale, e.sideScale)) : 1.0f;
     int iw = std::max(1, cw - e.pad[0] - e.pad[2]), ih = std::max(1, ch - e.pad[1] - e.pad[3] - (e.label == 1 ? e.labelH : 0));
     int tw = (int)(iw * maxSc), th = (int)(ih * maxSc);  // 읽어 둘 그림 크기 (캐러셀은 가장 크게 보일 때 기준)
     auto cellPath = [&](int idx) -> std::string {
-        if (c.games) return kind == "boxart" ? c.col->games[idx].boxart : kind == "screenshot" ? c.col->games[idx].screenshot : "";
+        if (c.games) return kind == "boxart" ? c.col->games[idx].boxart : kind == "screenshot" ? (c.col->games[idx].screenshot.empty() ? c.col->games[idx].boxart : c.col->games[idx].screenshot) : "";
         const Collection &cc = a.cols[idx];
         if (kind == "icon") return ThemeFind(ThemeFolder(e.folder.empty() ? "icons" : e.folder), &cc, e.folder.empty() ? "icons" : e.folder.c_str());
         if (kind == "logo") return ThemeFind(gTheme.logo, &cc, "logos");
@@ -2863,9 +2913,9 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         else name = CatName(a.cols[idx]);
         SDL_Rect in = {rc.x + px(e.pad[0]), rc.y + px(e.pad[1]), rc.w - px(e.pad[0] + e.pad[2]), rc.h - px(e.pad[1] + e.pad[3])};
         int lh = e.label == 1 ? px(e.labelH) : 0;
-        SDL_Texture *t = path.empty() ? nullptr : Thumb(a, path, carousel ? tw : iw, carousel ? th : ih, false, false);
+        SDL_Texture *t = path.empty() ? nullptr : Thumb(a, path, carousel ? tw : iw, carousel ? th : ih, e.imageFit == 1, false);
         if (t && in.w > 0 && in.h - lh > 0) {
-            DrawFit(a, t, in.x, in.y, in.w, in.h - lh, 0);
+            DrawFit(a, t, in.x, in.y, in.w, in.h - lh, e.imageFit);
             if (kind == "boxart" || kind == "screenshot") ImageOutline(a, gLastFit);
         }
         if (e.label == 1 || (e.label == 0 && path.empty())) {
@@ -2982,10 +3032,48 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         // 다음·이전 그림 미리 읽기
         for (int k = 1; k <= (int)half + 2 && gLoadBudget > 0; k++)
             for (int idx : {sel + (int)half + k, sel - (int)half - k})
-                if (idx >= 0 && idx < n) Thumb(a, cellPath(idx), tw, th, false, false);
+                if (idx >= 0 && idx < n) Thumb(a, cellPath(idx), tw, th, e.imageFit == 1, false);
         int big = (int)((hz ? ch : cw) * maxSc / 2) + std::max(e.cardGrow, e.selectorGrow);  // 가장 크게 보이는 칸의 반
         int edge = hz ? std::max(e.y + e.h, cy + big) : std::max(e.x + e.w, cx + big);
         ElemScrollbar(a, e, n > 1, !hz, std::min(hz ? e.w : e.h, 320), focus, 1.0f, n, edge);
+        return;
+    }
+    if (e.flow == 1) {  // 세로로 채우고 옆으로 넘기는 격자 (v2.0.1): 양옆에 다음·이전 열이 peek 만큼 보임, 끝에서는 오른쪽 여백 edge_margin
+        float colW = (float)std::max(1, cw + e.gapX);
+        int selCol = sel / rows, lastCol = (std::max(n, 1) - 1) / rows;
+        static std::map<std::string, std::pair<int, float>> posOf;  // akey -> (listId, 맨 왼쪽 열)
+        auto it = posOf.find(akey);
+        float p = (it == posOf.end() || it->second.first != listId) ? selCol - (cols - 1) / 2 : it->second.second;
+        p = std::max((float)(selCol - cols + 1), std::min(p, (float)selCol));
+        float pn = ((lastCol + 1) * colW - e.gapX + e.edgeMargin - e.w) / colW;
+        if (lastCol < cols) pn = 0;  // 한 화면에 다 들어감
+        p = std::max(0.0f, std::min(p, pn));
+        posOf[akey] = {listId, p};
+        ListAnim &st = AnimFor(akey, listId, sel, p, ms, EaseOf(e));
+        float vc = st.pos, tsel = ms > 0 ? Ease((SDL_GetTicks() - st.at) / (float)ms) : 1.0f;
+        int m = std::max(e.selectorGrow, e.cardGrow) + (int)((e.selScale - 1.0f) * std::max(cw, ch) / 2) + 6;
+        m = std::max(0, m);
+        // peek: 왼쪽에 이전 열이 있으면 자리 왼쪽 밖으로 오른쪽과 같은 폭만큼 보임 (화면 끝까지만)
+        int left = m;
+        if (e.peek > 0.001f) left = std::max(m, std::min(e.x, std::max(0, e.w - (int)(cols * colW)) + e.gapX));
+        SDL_Rect clip = {e.x - left, e.y - m, e.w + left + (e.peek > 0 ? 0 : m), e.h + m * 2};  // peek 가 없으면 오른쪽 끝 칸 확대분도 보이게
+        int c0 = std::max(0, (int)floorf(vc) - 1), c1 = std::min(lastCol, (int)ceilf(vc + e.w / colW));
+        auto draw = [&](int idx, float sc) {
+            SDL_Rect b = {e.x + (int)lroundf((idx / rows - vc) * colW), e.y + (idx % rows) * (ch + e.gapY), cw, ch};
+            if (b.x + b.w + m <= clip.x || b.x - m >= clip.x + clip.w) return;
+            // peek 가 없으면 왼쪽으로 밀려 나가는 열은 잘리기 전에 흐려짐
+            int al = b.x >= e.x || e.peek > 0.001f ? 255 : std::max(0, (int)(255 * (1.0f - (e.x - b.x) / (float)std::max(1, cw))));
+            if (al > 0) cell(idx, idx == sel, b, sc, idx == sel ? 255 : al);
+        };
+        SDL_RenderSetClipRect(a.r, &clip);
+        int start = c0 * rows, end = std::min(n, (c1 + 1) * rows);
+        for (int idx = start; idx < end; idx++)
+            if (idx != sel) draw(idx, idx == st.prev && tsel < 1.0f ? e.selScale - (e.selScale - 1.0f) * tsel : 1.0f);
+        if (sel >= start && sel < end) draw(sel, 1.0f + (e.selScale - 1.0f) * tsel);
+        SDL_RenderSetClipRect(a.r, nullptr);
+        ElemScrollbar(a, e, lastCol >= cols, false, std::min(e.w, 320), vc, (float)cols, lastCol + 1);
+        for (int idx = end; idx < std::min(n, end + cols * rows) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
+        for (int idx = start - 1; idx >= std::max(0, start - cols * rows) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
         return;
     }
     if (e.scrollMode >= 0) {  // 격자 center / edge (v1.5.2): 줄 단위로 부드럽게 밀고, 자리 위아래 끝은 그라데이션으로 흐림
@@ -3063,8 +3151,8 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         int totalRows = lastRow + 1;
         float vis = e.h / rowH;
         ElemScrollbar(a, e, totalRows > (int)vis, true, e.h, std::max(0.0f, vr), vis, totalRows);
-        for (int idx = end; idx < std::min(n, end + cols * 2) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, false, false);
-        for (int idx = start - 1; idx >= std::max(0, start - cols * 2) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, false, false);
+        for (int idx = end; idx < std::min(n, end + cols * 2) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
+        for (int idx = start - 1; idx >= std::max(0, start - cols * 2) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
         return;
     }
     ListAnim &st = AnimFor(akey, listId, sel, (float)(top / std::max(1, cols)), ms, EaseOf(e));
@@ -3105,8 +3193,8 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
     int totalRows = (n + cols - 1) / std::max(1, cols);
     ElemScrollbar(a, e, totalRows > rows, true, e.h, vrow, (float)rows, totalRows);
     // 보이는 칸을 다 읽었으면 다음·이전 쪽 그림을 미리 읽어 둔다 (넘길 때 바로 보이게)
-    for (int idx = end; idx < std::min(n, end + cols * rows) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, false, false);
-    for (int idx = start - 1; idx >= std::max(0, start - cols * rows) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, false, false);
+    for (int idx = end; idx < std::min(n, end + cols * rows) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
+    for (int idx = start - 1; idx >= std::max(0, start - cols * rows) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
 }
 
 // 카테고리 화면: 커서가 있는 카테고리의 게임 박스 사진 미리보기
@@ -3221,6 +3309,60 @@ static void RenderScreen(App &a, const Screen &sc, const DrawCtx &c) {
     }
 }
 
+// 바닥 반사 (type = reflect, v2.0.1): 거울선(rect 윗변) 위쪽에 이미 그린 화면을 작게 줄여 흐린 뒤, 뒤집어서 아래로 갈수록 옅게 그림.
+// 지금 그리는 화면을 다시 읽어야 하므로 화면은 그림(렌더 대상)에 그려지는 중이어야 함 (Render 가 준비). 안 되면 반사 없이 넘어감
+static SDL_Texture *gRef[4] = {};
+static int gRefW[4] = {}, gRefH[4] = {};
+static void DrawElemReflect(App &a, const Elem &e) {
+    SDL_Texture *scene = SDL_GetRenderTarget(a.r);
+    int x0 = std::max(0, e.x), x1 = std::min(W, e.x + e.w), h = std::min(e.h, e.y);
+    int w = x1 - x0;
+    if (!scene || w < 8 || h < 8 || e.y >= H || e.alpha <= 0) return;
+    SDL_Rect src = {x0, e.y - h, w, h};
+    SDL_BlendMode sceneBm = SDL_BLENDMODE_BLEND;
+    SDL_ScaleMode sceneSm = SDL_ScaleModeLinear;
+    SDL_GetTextureBlendMode(scene, &sceneBm);
+    SDL_GetTextureScaleMode(scene, &sceneSm);
+    SDL_SetTextureBlendMode(scene, SDL_BLENDMODE_NONE);
+    SDL_SetTextureScaleMode(scene, SDL_ScaleModeLinear);
+    SDL_Texture *from = scene, *last = nullptr;
+    for (int i = e.blur == 0 ? 0 : 1; i <= e.blur; i++) {  // 반씩 줄여 가며 흐림
+        int tw = std::max(1, w >> i), th = std::max(1, h >> i);
+        if (gRef[i] && (gRefW[i] != tw || gRefH[i] != th)) { SDL_DestroyTexture(gRef[i]); gRef[i] = nullptr; }
+        if (!gRef[i]) {
+            gRef[i] = SDL_CreateTexture(a.r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, tw, th);
+            if (!gRef[i]) { last = nullptr; break; }
+            gRefW[i] = tw;
+            gRefH[i] = th;
+            SDL_SetTextureScaleMode(gRef[i], SDL_ScaleModeLinear);
+        }
+        SDL_SetTextureBlendMode(gRef[i], SDL_BLENDMODE_NONE);
+        if (SDL_SetRenderTarget(a.r, gRef[i]) != 0) { last = nullptr; break; }
+        SDL_RenderCopy(a.r, from, from == scene ? &src : nullptr, nullptr);
+        from = last = gRef[i];
+    }
+    SDL_SetRenderTarget(a.r, scene);
+    SDL_SetTextureBlendMode(scene, sceneBm);
+    SDL_SetTextureScaleMode(scene, sceneSm);
+    if (!last) return;
+    SDL_SetTextureBlendMode(last, SDL_BLENDMODE_BLEND);
+    // 위쪽(거울선) = 그림의 아래 끝. 세로로 나눠 옅어지는 정도를 곡선으로
+    const int N = 6;
+    SDL_Vertex v[(N + 1) * 2];
+    int id[N * 6];
+    for (int i = 0; i <= N; i++) {
+        float t = i / (float)N;
+        Uint8 al = (Uint8)lroundf(e.alpha * (1 - t) * (1 - t * 0.5f));
+        for (int k = 0; k < 2; k++) v[i * 2 + k] = {{(float)(k ? x1 : x0), e.y + h * t}, {255, 255, 255, al}, {(float)k, 1 - t}};
+        if (i < N) {
+            int q = i * 2, o[6] = {q, q + 1, q + 2, q + 1, q + 3, q + 2};
+            for (int k = 0; k < 6; k++) id[i * 6 + k] = o[k];
+        }
+    }
+    SDL_RenderGeometry(a.r, last, v, (N + 1) * 2, id, N * 6);
+    TrackBox({e.x, e.y, e.w, e.h});
+}
+
 static void DrawElem(App &a, const Elem &e, const DrawCtx &c) {
     switch (e.type) {
     case ElemType::Rect: Fill(a, e.x, e.y, e.w, e.h, c.item && c.itemSel && e.hasSelColor ? LC(e.selColor) : LC(e.color)); break;
@@ -3232,6 +3374,7 @@ static void DrawElem(App &a, const Elem &e, const DrawCtx &c) {
     case ElemType::Info: DrawElemInfo(a, e, c); break;
     case ElemType::Battery: gBatteryLeft = DrawBattery(a, e.x + e.w, e.y, LC(e.color)); break;
     case ElemType::Pager: DrawElemPager(a, e, c); break;
+    case ElemType::Reflect: if (!c.item) DrawElemReflect(a, e); break;
     }
 }
 
@@ -3912,7 +4055,7 @@ static void LoadGames(App &a, bool force, std::string &log) {
     a.col = std::max(0, std::min(a.col, (int)a.cols.size() - 1));  // 카테고리가 줄었을 때
 }
 
-static void Render(App &a) {
+static void RenderBody(App &a) {
     ImgPump(a.r);
     MarqueeNextFrame();
     if (a.cols.empty()) {
@@ -3967,6 +4110,32 @@ static void Render(App &a) {
         for (int i = 0; i < n; i++)
             DrawText(a, a.fList, lines[i], W / 2, top + 30 + i * lh - (n > 1 ? 5 : 0), kWhite, 760, 1, 0, 0, kScrollMsg);
     }
+}
+
+// 한 화면 그리기. 반사(reflect) 요소가 있는 화면은 그린 것을 다시 읽어야 해서 그림 한 장에 그린 뒤 화면으로 옮김
+static void Render(App &a) {
+    static SDL_Texture *scene = nullptr;
+    static int sw = 0, sh = 0;
+    static bool failed = false;
+    bool need = false;
+    if (!a.cols.empty() && !SDL_GetRenderTarget(a.r) && !failed)
+        for (const Elem &e : (a.mode == Mode::Categories ? gTheme.layout.categories : gTheme.layout.games).elems)
+            if (e.type == ElemType::Reflect && e.visible) need = true;
+    if (need && (!scene || sw != W || sh != H)) {
+        if (scene) SDL_DestroyTexture(scene);
+        scene = SDL_CreateTexture(a.r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, W, H);
+        sw = W;
+        sh = H;
+        if (!scene) failed = true;
+        else SDL_SetTextureBlendMode(scene, SDL_BLENDMODE_NONE);
+    }
+    if (!need || !scene || SDL_SetRenderTarget(a.r, scene) != 0) {
+        RenderBody(a);
+        return;
+    }
+    RenderBody(a);
+    SDL_SetRenderTarget(a.r, nullptr);
+    SDL_RenderCopy(a.r, scene, nullptr, nullptr);
 }
 
 // 화면 전환 효과 (layout.txt [theme] transition): 직전 화면을 한 장으로 남겨 새 화면과 섞거나 밀어냄.
@@ -4086,7 +4255,13 @@ static int MoveSel(int sel, int n, bool games, int b) {
     int cols, rows;
     ScreenGeom(games, cols, rows);
     // 캐러셀: 방향대로 한 칸, 다른 방향은 보이는 칸 수만큼
-    if (const Elem *l = (games ? gTheme.layout.games : gTheme.layout.categories).List())
+    if (const Elem *l = (games ? gTheme.layout.games : gTheme.layout.categories).List()) {
+        if (l->style == 1 && l->flow == 1) {  // 옆으로 넘기는 격자: ◀▶ 한 열, ▲▼ 같은 열 안에서 한 칸
+            if (b == 12) return sel >= rows ? sel - rows : sel;
+            if (b == 14) return sel + rows < n ? sel + rows : sel / rows < (n - 1) / rows ? n - 1 : sel;
+            if (b == 13) return sel % rows > 0 ? sel - 1 : sel;
+            return sel % rows < rows - 1 && sel + 1 < n ? sel + 1 : sel;
+        }
         if (l->style == 2) {
             bool hz = l->direction == 0;
             int page = std::max(1, l->visibleItems);
@@ -4095,6 +4270,7 @@ static int MoveSel(int sel, int n, bool games, int b) {
             if (b == (hz ? 13 : 12)) return sel - page;
             return sel + page;
         }
+    }
     if (cols <= 1) return sel + (b == 13 ? -1 : b == 15 ? 1 : b == 12 ? -rows : rows);
     if (b == 12) return sel - 1;
     if (b == 14) return sel + 1;
@@ -4855,6 +5031,30 @@ int main(int argc, char **argv) {
         }
 #endif
         a.selChanged = SDL_GetTicks() - 1000;
+#ifndef __SWITCH__
+        // 움직임 시험: JOY_SHOT_ANIM="14,8,30" (버튼, 장 수, 간격 ms) — 버튼을 누른 뒤의 화면을 차례로 <이름>_00.png … 로 찍음
+        if (const char *an = getenv("JOY_SHOT_ANIM")) {
+            int b = 14, cnt = 8, gap = 30;
+            sscanf(an, "%d,%d,%d", &b, &cnt, &gap);
+            gAnimAllowed = true;
+            for (int i = 0; i < 60; i++) { Render(a); SDL_Delay(15); }
+            bool games = a.mode == Mode::Games;
+            int &sel = games ? a.sel : a.catSel;
+            sel = MoveSel(sel, games ? (int)CurCol(a).games.size() : (int)a.cols.size(), games, b);
+            Clamp(a);
+            a.selChanged = SDL_GetTicks();
+            for (int i = 0; i < cnt; i++) {
+                for (Uint32 t0 = SDL_GetTicks(); SDL_GetTicks() - t0 < (Uint32)gap;) Render(a);
+                char nm[16];
+                snprintf(nm, sizeof(nm), "_%02d.png", i);
+                SDL_Surface *f = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(a.r, nullptr, SDL_PIXELFORMAT_ARGB8888, f->pixels, f->pitch);
+                IMG_SavePNG(f, (shot.substr(0, shot.size() - 4) + nm).c_str());
+                SDL_FreeSurface(f);
+            }
+            return 0;
+        }
+#endif
         Render(a);
         SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_RenderReadPixels(a.r, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);

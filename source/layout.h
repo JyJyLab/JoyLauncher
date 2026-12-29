@@ -10,7 +10,7 @@ struct LColor {
     unsigned char r = 255, g = 255, b = 255, a = 255;
 };
 
-enum class ElemType { Rect, Image, Text, List, Preview, Media, Info, Battery, Pager };
+enum class ElemType { Rect, Image, Text, List, Preview, Media, Info, Battery, Pager, Reflect };
 
 struct Elem {
     std::string name;
@@ -49,6 +49,11 @@ struct Elem {
     int dim = -1;          // 그림 위에 덮는 검은 막 0~255 (-1: 배경은 theme.txt 의 dim, 그 밖은 0)
     bool hasTint = false;  // 그림에 색 입히기 (흰 로고를 다른 색으로 등)
     LColor tint;
+    int motion = 0;        // 그림이 바뀔 때 (v2.0.1): 0 none / 1 left / 2 right / 3 up / 4 down 쪽 화면 밖으로 숨었다가 새 그림으로 나옴
+    int motionMs = 320;    // 숨는 시간 = 나오는 시간
+
+    // reflect (v2.0.1): rect = 바닥 자리, 윗변 = 거울선. 먼저 그린(z 가 낮은) 화면을 뒤집어 비춤. 진하기 = alpha
+    int blur = 2;          // 0 또렷 ~ 3 가장 흐림
 
     // list
     int style = 0;         // 0 text / 1 grid / 2 carousel
@@ -68,6 +73,8 @@ struct Elem {
     float rowH = 42;       // 줄 높이 (소수 가능: 줄무늬 그림에 맞출 때)
     int columns = 1, rows = 0;  // rows 0 = 높이에서 계산
     int gapX = 0, gapY = 0;
+    int flow = 0;          // grid: 0 rows(가로로 채우고 위아래로 넘김) / 1 columns(세로로 채우고 옆으로 넘김, peek = 오른쪽 엿보기, v2.0.1)
+    int imageFit = 0;      // grid·carousel 칸 그림: 0 contain / 1 cover(칸을 가득, 넘치면 자름, v2.0.1)
     float peek = 0;        // grid: 맨 아랫줄을 이 비율만큼 더 보여 줌 (커서는 안 감, v1.5.2)
     LColor selColor;       // 선택된 항목 글자
     LColor selection;      // 선택 막대 (또는 selector 그림이 없을 때 칸 바탕)
@@ -91,7 +98,7 @@ struct Elem {
     int shadowRadius = 12;
     int shadowInX = 0, shadowInY = 0;  // 칸 가장자리에서 그림자 모양까지 안쪽 거리 (그림 둘레 여백만큼)
     float selScale = 1.0f; // grid: 선택된 칸 확대
-    std::string image;     // grid 칸 그림: icon / boxart / logo / none ("" = 화면에 맞게)
+    std::string image;     // grid 칸 그림: icon / boxart / logo / screenshot / none ("" = 화면에 맞게)
     int pad[4] = {0, 0, 0, 0};  // grid 칸 안쪽 여백 (왼, 위, 오른, 아래)
     int label = 0;         // grid 이름표: 0 auto(그림 없을 때만) / 1 on / 2 off
     int labelH = 36;

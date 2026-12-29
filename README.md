@@ -16,7 +16,7 @@
 - 보조 프로그램 **JoyRomName**(PC): 스위치가 못 읽는 한글 롬 이름을 로마자로 정리 (릴리스 `romname-v…`)
 - 목록 파일이 없어도 기종별 폴더의 롬을 자동 인식, ES-DE 설정 팩(`ES-DE/gamelists`·`downloaded_media`) 지원 — 폴더마다 섞어 써도 됨
 - 박스·화면 사진, 화면 사진이 없으면 미리보기 영상에서 장면 추출
-- 카테고리별 배경 테마, 테마 팩 7종 포함(**기본테마 · 레트로테마 · 벽골김씨테마 · 레트로게임갤러리테마 · 아카이브플레이테마 · 스위치속스위치테마 · 스위치속스위치테마 다크**), 실행 기록, 게임 목록 캐시(빠른 시작)
+- 카테고리별 배경 테마, 테마 팩 8종 포함(**기본테마 · 레트로테마 · 벽골김씨테마 · 레트로게임갤러리테마 · 아카이브플레이테마 · 스위치속스위치테마 · 스위치속스위치테마 다크 · 노안갤러리테마**), 실행 기록, 게임 목록 캐시(빠른 시작)
 - 테마의 `layout.txt` 로 화면 구성 바꾸기: 기종 카드 격자, 박스 사진 격자, 요소 위치·글꼴·색, 내 그림·글자 추가
 - 테마 확장 문법(v1.1.0~): 칸 안 요소, 조건(`visible_if`·`hidden_if`), 자리표, `[strings]` 문구 바꾸기, ES-DE 기종 이름 자동 연결
 - 화면 효과: 부드러운 목록 이동, 가로·세로 캐러셀 목록, 화면 전환(fade·slide), 배경 서서히 바뀜 (옵션 → 테마 설정에서 끄기 가능)
@@ -79,5 +79,5 @@
 - 나눔고딕 글꼴: SIL Open Font License 1.1 (`OFL.txt`)
 - stb_image_write: Public Domain / MIT
 - 롬·BIOS 는 포함하지 않습니다.
-- 테마 팩: **기본테마**(`themes/JoyBasic`)는 자체 제작으로 자유롭게 쓰고 고칠 수 있습니다. **레트로테마**(`themes/RetroPack`)는 응애팩 테마 그림 발췌, **벽골김씨테마**(`themes/ByeokgolKim`)는 벽골김씨 님이 ES-DE 테마 Canvas(Siddy212, CC0 1.0)를 바탕으로 구성한 테마이며 글꼴은 Cafe24 Ohsquare air·Noto Sans KR Bold(SIL OFL 1.1) 입니다. 두 팩의 게임기 사진·로고·상표의 권리는 각 권리자에게 있고, 런처의 GPL 과는 별개입니다. **레트로게임갤러리테마**(`themes/DcGall`)는 글꼴 Noto Sans KR (SIL OFL 1.1, `fonts/OFL-NotoSansKR.txt`), 아이콘 ES-DE 테마 Canvas(Siddy212, CC0)이며, "dcinside" 글자는 패러디 표기로 디시인사이드와 관계없습니다. **아카이브플레이테마**(`themes/ArchivePlay`)는 글꼴 Noto Sans KR (SIL OFL 1.1)·Nimbus Sans (URW, AGPL-3 + 글꼴 예외), 기종 카드는 시안을 바탕으로 새로 만든 그림이며 게임기 외형·로고·상표의 권리는 각 권리자에게 있습니다 (`licenses/`). **스위치속스위치테마**(`themes/SwitchInSwitch`, 다크판 `SwitchInSwitchDark`)는 월스트리트김 님 제작, 기종 그림·로고 Horizon ES-DE 테마(CC BY-NC-SA, 비상업), 글꼴 Noto Sans KR (SIL OFL 1.1), 닌텐도 스위치 화면 디자인·상표의 권리는 닌텐도에 있는 비공식 팬메이드입니다 (`licenses/`). (각 폴더의 `README.txt`)
+- 테마 팩: **기본테마**(`themes/JoyBasic`)는 자체 제작으로 자유롭게 쓰고 고칠 수 있습니다. **레트로테마**(`themes/RetroPack`)는 응애팩 테마 그림 발췌, **벽골김씨테마**(`themes/ByeokgolKim`)는 벽골김씨 님이 ES-DE 테마 Canvas(Siddy212, CC0 1.0)를 바탕으로 구성한 테마이며 글꼴은 Cafe24 Ohsquare air·Noto Sans KR Bold(SIL OFL 1.1) 입니다. 두 팩의 게임기 사진·로고·상표의 권리는 각 권리자에게 있고, 런처의 GPL 과는 별개입니다. **레트로게임갤러리테마**(`themes/DcGall`)는 글꼴 Noto Sans KR (SIL OFL 1.1, `fonts/OFL-NotoSansKR.txt`), 아이콘 ES-DE 테마 Canvas(Siddy212, CC0)이며, "dcinside" 글자는 패러디 표기로 디시인사이드와 관계없습니다. **아카이브플레이테마**(`themes/ArchivePlay`)는 글꼴 Noto Sans KR (SIL OFL 1.1)·Nimbus Sans (URW, AGPL-3 + 글꼴 예외), 기종 카드는 시안을 바탕으로 새로 만든 그림이며 게임기 외형·로고·상표의 권리는 각 권리자에게 있습니다 (`licenses/`). **스위치속스위치테마**(`themes/SwitchInSwitch`, 다크판 `SwitchInSwitchDark`)는 월스트리트김 님 제작, 기종 그림·로고 Horizon ES-DE 테마(CC BY-NC-SA, 비상업), 글꼴 Noto Sans KR (SIL OFL 1.1), 닌텐도 스위치 화면 디자인·상표의 권리는 닌텐도에 있는 비공식 팬메이드입니다 (`licenses/`). **노안갤러리테마**(`themes/NoanGallery`)는 월스 님의 제안을 바탕으로 만들었고, 게임기 그림·로고는 아카이브플레이테마(레갤 월스트리트김) 기반, 전시장 배경은 AI 생성, 글꼴 Noto Sans KR (SIL OFL 1.1) 입니다. (각 폴더의 `README.txt`)
 - 테마 빌더 라이브러리: Horizon·Iconic 그림은 CC BY-NC-SA (비상업·저작자 표시·같은 조건, `library/<세트>/CREDITS-LICENSE.txt`)

@@ -70,6 +70,76 @@ const char *EsdeSystemName(const std::string &lowerName) {
 
 const std::vector<EsdeSystem> &EsdeSystems() { return kSystems; }
 
+const EsdeInfo *EsdeSystemInfo(const std::string &id) {
+    // 연도 = 처음 나온 해 (일본에서 먼저 나온 기종은 일본 기준)
+    static const std::vector<EsdeInfo> kInfo = {
+        {"neogeo", "SNK", "SNK", "1990", "NEO GEO"},
+        {"neogeocd", "SNK", "SNK", "1994", "NEO GEO CD"},
+        {"cps1", "캡콤", "Capcom", "1988", "CP SYSTEM"},
+        {"cps2", "캡콤", "Capcom", "1993", "CP SYSTEM II"},
+        {"cps3", "캡콤", "Capcom", "1996", "CP SYSTEM III"},
+        {"naomi", "세가", "Sega", "1998", "SEGA NAOMI"},
+        {"model2", "세가", "Sega", "1993", "SEGA MODEL 2"},
+        {"model3", "세가", "Sega", "1996", "SEGA MODEL 3"},
+        {"nes", "닌텐도", "Nintendo", "1983", "FAMILY COMPUTER"},
+        {"fds", "닌텐도", "Nintendo", "1986", "FAMICOM DISK SYSTEM"},
+        {"snes", "닌텐도", "Nintendo", "1990", "SUPER FAMICOM"},
+        {"satellaview", "닌텐도", "Nintendo", "1995", "SATELLAVIEW"},
+        {"n64", "닌텐도", "Nintendo", "1996", "NINTENDO 64"},
+        {"gc", "닌텐도", "Nintendo", "2001", "NINTENDO GAMECUBE"},
+        {"gb", "닌텐도", "Nintendo", "1989", "GAME BOY"},
+        {"gbc", "닌텐도", "Nintendo", "1998", "GAME BOY COLOR"},
+        {"gba", "닌텐도", "Nintendo", "2001", "GAME BOY ADVANCE"},
+        {"nds", "닌텐도", "Nintendo", "2004", "NINTENDO DS"},
+        {"n3ds", "닌텐도", "Nintendo", "2011", "NINTENDO 3DS"},
+        {"switch", "닌텐도", "Nintendo", "2017", "NINTENDO SWITCH"},
+        {"virtualboy", "닌텐도", "Nintendo", "1995", "VIRTUAL BOY"},
+        {"gameandwatch", "닌텐도", "Nintendo", "1980", "GAME & WATCH"},
+        {"pokemini", "닌텐도", "Nintendo", "2001", "POKEMON MINI"},
+        {"mastersystem", "세가", "Sega", "1985", "SEGA MASTER SYSTEM"},
+        {"megadrive", "세가", "Sega", "1988", "MEGA DRIVE"},
+        {"sega32x", "세가", "Sega", "1994", "SUPER 32X"},
+        {"segacd", "세가", "Sega", "1991", "MEGA-CD"},
+        {"gamegear", "세가", "Sega", "1990", "GAME GEAR"},
+        {"sg-1000", "세가", "Sega", "1983", "SG-1000"},
+        {"saturn", "세가", "Sega", "1994", "SEGA SATURN"},
+        {"dreamcast", "세가", "Sega", "1998", "DREAMCAST"},
+        {"pcengine", "NEC", "NEC", "1987", "PC ENGINE"},
+        {"pcenginecd", "NEC", "NEC", "1988", "PC ENGINE CD-ROM²"},
+        {"supergrafx", "NEC", "NEC", "1989", "PC ENGINE SUPERGRAFX"},
+        {"pcfx", "NEC", "NEC", "1994", "PC-FX"},
+        {"pc98", "NEC", "NEC", "1982", "PC-9800 SERIES"},
+        {"psx", "소니", "Sony", "1994", "PLAYSTATION"},
+        {"ps2", "소니", "Sony", "2000", "PLAYSTATION 2"},
+        {"psp", "소니", "Sony", "2004", "PLAYSTATION PORTABLE"},
+        {"wswan", "반다이", "Bandai", "1999", "WONDERSWAN"},
+        {"wswanc", "반다이", "Bandai", "2000", "WONDERSWAN COLOR"},
+        {"ngp", "SNK", "SNK", "1998", "NEO GEO POCKET"},
+        {"ngpc", "SNK", "SNK", "1999", "NEO GEO POCKET COLOR"},
+        {"msx1", "아스키", "ASCII", "1983", "MSX"},
+        {"msx2", "아스키", "ASCII", "1985", "MSX2"},
+        {"x68000", "샤프", "Sharp", "1987", "X68000"},
+        {"dos", "마이크로소프트", "Microsoft", "1981", "MS-DOS"},
+        {"atari2600", "아타리", "Atari", "1977", "ATARI 2600"},
+        {"atari7800", "아타리", "Atari", "1986", "ATARI 7800"},
+        {"atarilynx", "아타리", "Atari", "1989", "ATARI LYNX"},
+        {"atarijaguar", "아타리", "Atari", "1993", "ATARI JAGUAR"},
+        {"3do", "파나소닉", "Panasonic", "1993", "3DO INTERACTIVE MULTIPLAYER"},
+        {"cdimono1", "필립스", "Philips", "1991", "COMPACT DISC INTERACTIVE"},
+        {"colecovision", "콜레코", "Coleco", "1982", "COLECOVISION"},
+        {"intellivision", "마텔", "Mattel", "1979", "INTELLIVISION"},
+        {"vectrex", "GCE", "GCE", "1982", "VECTREX"},
+        {"amiga", "코모도어", "Commodore", "1985", "AMIGA"},
+        {"c64", "코모도어", "Commodore", "1982", "COMMODORE 64"},
+        {"zxspectrum", "싱클레어", "Sinclair", "1982", "ZX SPECTRUM"},
+        {"amstradcpc", "암스트래드", "Amstrad", "1984", "AMSTRAD CPC"},
+        {"pico8", "렉살로플", "Lexaloffle", "2015", "PICO-8"},
+    };
+    for (const EsdeInfo &i : kInfo)
+        if (id == i.id) return &i;
+    return nullptr;
+}
+
 const char *EsdeArtFallback(const std::string &id) {
     // ES-DE 에는 같은 기계의 지역판이 따로 있다 (megadrivejp, snesna …): 그림은 본래 기종 것으로
     static const std::map<std::string, std::string> kBase = {

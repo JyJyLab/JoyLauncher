@@ -7,7 +7,7 @@ Joy Launcher reads an Android **Pegasus ROM pack** copied to the Switch SD card 
 - Converts the Android launch settings in `metadata.pegasus.txt` (RetroArch cores, PPSSPP app) to Switch programs automatically.
 - Works without a list file too: ROMs in per-system folders are found and matched automatically. ES-DE packs (`ES-DE/gamelists`, `downloaded_media`) are read as they are.
 - Shows box art, screenshots and descriptions. When there is no screenshot, it grabs a frame from the preview video.
-- Per-category background themes. Four theme packs are included: **Basic Theme, Retro Theme, WallStreetKim's Theme, Retro Game Gallery Theme**.
+- Per-category background themes. Eight theme packs are included: **Basic Theme, Retro Theme, WallStreetKim's Theme, Retro Game Gallery Theme, Archive Play Theme, Switch in Switch Theme (and its dark version), Noan Gallery Theme**.
 - The PC program **Joy Theme Builder** (Windows, Linux) lets you make themes while seeing the Switch screen as it will look, and send them to the Switch (section 8).
 - Korean / English interface (default: the Switch system language).
 - Plays your own mp3/ogg files as **background music (BGM)**.
@@ -45,6 +45,7 @@ JoyLauncher/themes/ByeokgolKim/      WallStreetKim's Theme
 JoyLauncher/themes/DcGall/           Retro Game Gallery Theme
 JoyLauncher/themes/ArchivePlay/      Archive Play Theme
 JoyLauncher/themes/SwitchInSwitch/   Switch in Switch Theme (SwitchInSwitchDark = dark)
+JoyLauncher/themes/NoanGallery/      Noan Gallery Theme
 설명서.md                             Korean manual
 Manual_en.md                         this manual
 theme-guide-en.md                    how to add/make themes (section 8)
@@ -58,7 +59,7 @@ LICENSE                              launcher license (GPL-3.0)
 ## 3. Installation
 
 1. Copy `switch/` and `JoyLauncher/` from the zip to the root of the SD card.
-   - `JoyLauncher/` only contains the seven theme packs. If `/JoyLauncher` already exists, merge it; your settings stay.
+   - `JoyLauncher/` only contains the eight theme packs. If `/JoyLauncher` already exists, merge it; your settings stay.
    - If you don't want the default theme, copying `switch/` is enough. **`/JoyLauncher` is created automatically on first run.**
 2. Copy your Pegasus ROM pack (with its ROM folders) to `/roms` on the SD card (section 4).
 3. Start **Joy Launcher** from the Album (homebrew menu).
@@ -220,6 +221,7 @@ Images are matched by: category name in `theme.txt` → ROM folder name (e.g. `/
 | **Retro Game Gallery Theme** | `themes/DcGall` | gallery-board style screens (gallery cards + a board table with number, title and views), white/navy design. Needs launcher v1.1.0 or later |
 | **Archive Play Theme** | `themes/ArchivePlay` | horizontal card carousel + 14-row text list, ivory background with orange accents, fade transitions. Needs launcher v1.1.0 or later |
 | **Switch in Switch Theme** (+ Dark) | `themes/SwitchInSwitch` · `SwitchInSwitchDark` | Switch HOME layout: row of system tiles (edge-aligned) + round buttons, 6-column box-art grid for games. Needs launcher v1.6.0 or later |
+| **Noan Gallery Theme** | `themes/NoanGallery` | large console pictures with a floor reflection, maker and year, a large game grid that scrolls sideways. Needs launcher v2.0.1 or later |
 
 > Themes are not installed by the automatic update. Use **"Download stock themes ▶"** near the bottom of the theme picker: «Download all» or pick one pack (installed packs are marked). It downloads the packs from the latest GitHub release, checks size and SHA-256, unpacks into `/JoyLauncher/themes/<folder>/`, replaces the stock images and keeps images you added. B cancels. (Needs internet; otherwise copy `JoyLauncher/themes/` from the release zip.)
 

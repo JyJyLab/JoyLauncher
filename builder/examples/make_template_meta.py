@@ -19,6 +19,7 @@ INFO = {
     "Horizon": (7, "Horizon (ES-DE)", "큰 세로 아트 5칸 + 오른쪽 목록 판. ES-DE 테마 이식 (CC BY-NC-SA)"),
     "Iconic": (8, "Iconic (ES-DE)", "게임기 그림 판 + 아래 로고 띠. ES-DE 테마 이식 (CC BY-NC-SA)"),
     "ArchivePlay": (9, "아카이브 플레이", "가로 카드 캐러셀 + 14줄 글자 목록, 아이보리 바탕·주황 강조 (아카이브플레이테마)"),
+    "NoanGallery": (10, "노안 갤러리", "큰 게임기 그림 + 바닥 반사 + 옆으로 넘기는 게임 격자 (노안갤러리테마, 스위치 런처 2.0.1 이상)"),
 }
 tdir = os.path.join(root, "templates")
 tmp = tempfile.mkdtemp()

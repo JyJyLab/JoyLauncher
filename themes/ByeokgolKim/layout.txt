@@ -43,35 +43,35 @@ visible = off
 
 [categories.title]
 text = {category}
-size = 30
-rect = 240,26,800,0
+size = 44
+rect = 200,14,880,0
 color = #484545
 font = bold
 
 [categories.count]
 type = text
 text = {games} GAMES
-size = 20
+size = 26
 font = bold
 color = #000000
-rect = 240,66,800,0
+rect = 200,68,880,0
 align = center
 
 [categories.position]
 type = text
 text = {index} / {count}
-size = 20
+size = 28
 font = bold
 color = #000000
-rect = 40,30,0,0
+rect = 40,26,0,0
 
 [categories.list]
 style = grid
 scroll_mode = center
-rect = 112,112,1056,520
-columns = 5
-rows = 2
-gap = 24,24
+rect = 72,112,1136,540
+columns = 4
+rows = 1
+gap = 28,26
 # 카드 둘레 검은 띠(ui/card.png) 대신 겹친 그림자로 높이 — 선택 칸은 더 높이 뜸
 shadow = on
 shadow_radius = 10
@@ -79,14 +79,15 @@ shadow_inset = 5,9
 selector = ui/selector.png
 selector_grow = 3
 selected_scale = 1.06
-size = 22
+size = 30
 color = #303038
 selected_color = #101014
+peek = 0.55
 
 [categories.hint]
-size = 18
+size = 24
 color = #595959
-rect = 640,676,0,0
+rect = 640,672,0,0
 
 # ---------------------------------------------------------------- 게임 화면: 왼쪽 목록 판 + 오른쪽 사진·정보
 
@@ -109,10 +110,10 @@ fit = stretch
 z = 20
 
 [games.list]
-rect = 50,84,540,554
-row_height = 50.4
-rows = 11
-size = 24
+rect = 36,84,568,552
+row_height = 69
+rows = 8
+size = 34
 text_offset = 20
 color = #505058
 selected_color = #101014
@@ -124,7 +125,7 @@ visible = off
 # 보기 탭: [ZL] [ZR] 로 전체 / 즐겨찾기 / 최근 실행을 바꿈. 고른 탭은 어두운 칸 + 흰 글자
 [games.tabsel_all]
 type = rect
-rect = 94,34,76,36
+rect = 82,24,84,48
 color = #54545e
 visible_if = {view=all?1:}
 z = 30
@@ -132,10 +133,10 @@ z = 30
 [games.tab_all]
 type = text
 text = 전체
-rect = 94,34,76,36
+rect = 82,24,84,48
 align = center
 valign = center
-size = 18
+size = 25
 color = #505058
 hidden_if = {view=all?1:}
 z = 31
@@ -143,10 +144,10 @@ z = 31
 [games.tabon_all]
 type = text
 text = 전체
-rect = 94,34,76,36
+rect = 82,24,84,48
 align = center
 valign = center
-size = 18
+size = 25
 font = bold
 color = #ffffff
 visible_if = {view=all?1:}
@@ -154,7 +155,7 @@ z = 31
 
 [games.tabsel_fav]
 type = rect
-rect = 170,34,100,36
+rect = 166,24,124,48
 color = #54545e
 visible_if = {view=fav?1:}
 z = 30
@@ -162,10 +163,10 @@ z = 30
 [games.tab_fav]
 type = text
 text = 즐겨찾기
-rect = 170,34,100,36
+rect = 166,24,124,48
 align = center
 valign = center
-size = 18
+size = 25
 color = #505058
 hidden_if = {view=fav?1:}
 z = 31
@@ -173,10 +174,10 @@ z = 31
 [games.tabon_fav]
 type = text
 text = 즐겨찾기
-rect = 170,34,100,36
+rect = 166,24,124,48
 align = center
 valign = center
-size = 18
+size = 25
 font = bold
 color = #ffffff
 visible_if = {view=fav?1:}
@@ -184,7 +185,7 @@ z = 31
 
 [games.tabsel_recent]
 type = rect
-rect = 270,34,104,36
+rect = 290,24,132,48
 color = #54545e
 visible_if = {view=recent?1:}
 z = 30
@@ -192,10 +193,10 @@ z = 30
 [games.tab_recent]
 type = text
 text = 최근 실행
-rect = 270,34,104,36
+rect = 290,24,132,48
 align = center
 valign = center
-size = 18
+size = 25
 color = #505058
 hidden_if = {view=recent?1:}
 z = 31
@@ -203,10 +204,10 @@ z = 31
 [games.tabon_recent]
 type = text
 text = 최근 실행
-rect = 270,34,104,36
+rect = 290,24,132,48
 align = center
 valign = center
-size = 18
+size = 25
 font = bold
 color = #ffffff
 visible_if = {view=recent?1:}
@@ -215,20 +216,20 @@ z = 31
 [games.tabkey_l]
 type = text
 text = [ZL]
-rect = 86,34,0,36
+rect = 76,24,0,48
 align = right
 valign = center
-size = 18
+size = 24
 color = #505058
 z = 31
 
 [games.tabkey_r]
 type = text
 text = [ZR]
-rect = 382,34,0,36
+rect = 428,24,0,48
 align = left
 valign = center
-size = 18
+size = 24
 color = #505058
 z = 31
 
@@ -237,10 +238,10 @@ z = 31
 type = text
 text = 즐겨찾기한 게임이 아직 없습니다
 visible_if = {view=fav?1:}
-rect = 50,300,540,36
+rect = 36,290,568,50
 align = center
 valign = center
-size = 22
+size = 30
 font = bold
 color = #303038
 hidden_if = count
@@ -250,10 +251,10 @@ z = 31
 type = text
 text = 최근에 실행한 게임이 아직 없습니다
 visible_if = {view=recent?1:}
-rect = 50,300,540,36
+rect = 36,290,568,50
 align = center
 valign = center
-size = 22
+size = 30
 font = bold
 color = #303038
 hidden_if = count
@@ -263,10 +264,10 @@ z = 31
 type = text
 text = 게임을 고르고 [-] 를 누르면 여기에 모입니다
 visible_if = {view=fav?1:}
-rect = 50,342,540,30
+rect = 36,344,568,40
 align = center
 valign = center
-size = 17
+size = 23
 color = #505058
 hidden_if = count
 z = 31
@@ -275,25 +276,25 @@ z = 31
 type = text
 text = 게임을 실행하면 최근 순서로 쌓입니다
 visible_if = {view=recent?1:}
-rect = 50,342,540,30
+rect = 36,344,568,40
 align = center
 valign = center
-size = 17
+size = 23
 color = #505058
 hidden_if = count
 z = 31
 
 [games.counter]
-rect = 588,42,0,0
+rect = 602,34,0,0
 align = right
 color = #606068
-size = 18
+size = 26
 
 # 오른쪽 위: 기종 로고 (없으면 이름 글자)
 
 [games.title]
 rect = 664,50,572,0
-logo_rect = 730,26,360,84
+logo_rect = 740,40,300,76
 color = #ffffff
 
 [games.prev]
@@ -306,22 +307,26 @@ color = #ffffff
 
 [games.battery]
 rect = 1056,14,200,20
+color = #ffffff
 
 [games.media]
-rect = 664,130,572,290
+rect = 664,124,592,310
 
 [games.info]
-rect = 664,436,572,214
+rect = 664,444,592,214
 title_color = #ffffff
 color = #ffffff
+title_size = 38
+size = 27
+desc_size = 25
 
 [games.hint]
-size = 13
+size = 21
 color = #ffffff
-rect = 952,684,0,0
+rect = 952,674,0,0
 
 [strings]
-hint.games = [A] 실행 [B] 카테고리 [L][R] 카테고리 이동 [ZL][ZR] 보기 전환 [-] 즐겨찾기 [X] 홈브루 [Y] 옵션
+hint.games = [A] 실행  [B] 뒤로  [ZL][ZR] 보기  [-] 즐겨찾기  [Y] 옵션
 hint.categories = [A] 열기 [B] 종료 [X] 홈브루 메뉴 [Y] 옵션
 즐겨찾기한 게임이 없습니다 =
 실행한 게임이 없습니다 =

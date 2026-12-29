@@ -1,0 +1,525 @@
+# NOAN GALLERY — 1:1 화면 배치 (디시 레트로게임갤러리 월스 님 제안)
+[theme]
+requires = 2.0.1
+font = fonts/NotoSansKR-Regular.otf
+font_bold = fonts/NotoSansKR-Bold.otf
+background_color = #ecebe8
+color.text = #111113
+color.dim = #6a6863
+color.accent = #e2231a
+color.rule = #111113
+color.menu = #f6f5f2
+color.menu_border = #111113
+color.menu_title = #111113
+color.menu_text = #111113
+color.menu_dim = #6a6863
+color.menu_select = #ffd21f
+color.menu_select_text = #111113
+anim_ms = 220
+bg_fade_ms = 0
+transition = fade
+transition_ms = 200
+
+[strings]
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
+hint.categories = [A] 열기   [B] 종료   [X] BGM   [Y] 옵션
+hint.games = [A] 실행  [B] 뒤로  [Y] 옵션  [L/R] 기종  [ZL/ZR] 보기  [-] ★
+
+[strings.en]
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
+|  게임기 선택 = |  Select a system
+|  NOAN GALLERY  /  게임기 선택 = |  NOAN GALLERY  /  Select a system
+{system_year}  |  게임 {games}개 = {system_year}  |  {games} games
+게임 {games}개 = {games} games
+전체 = All
+즐겨찾기 = Favorites
+최근 = Recent
+즐겨찾기한 게임이 아직 없습니다 = No favorites yet
+최근에 실행한 게임이 아직 없습니다 = No recently played games yet
+게임을 고르고 [-] 를 누르면 여기에 모입니다 = Select a game and press [-] to add it here
+게임을 실행하면 최근 순서로 쌓입니다 = Games you play will show up here
+hint.categories = [A] Open   [B] Exit   [X] BGM   [Y] Options
+hint.games = [A] Play  [B] Back  [Y] Options  [L/R] System  [ZL/ZR] View  [-] ★
+
+[categories.topbar]
+visible = off
+
+[categories.bottombar]
+visible = off
+
+[categories.background]
+visible = off
+
+[categories.room]
+type = image
+file = ui/bg_1x1.jpg
+rect = 0,0,720,720
+fit = stretch
+dim = 0
+z = 0
+
+[categories.brand]
+type = text
+text = JoyLauncher
+rect = 24,14,180,36
+valign = center
+size = 24
+font = bold
+color = text
+z = 5
+
+[categories.where]
+type = text
+text = |  게임기 선택
+rect = 188,14,362,36
+valign = center
+size = 17
+color = text
+z = 5
+
+[categories.headline]
+type = rect
+rect = 24,57,672,2
+color = rule
+z = 5
+
+[categories.battery]
+type = battery
+rect = 596,23,100,20
+color = #111113
+z = 60
+
+[categories.hint]
+rect = 696,682,0,0
+size = 15
+color = text
+align = right
+z = 60
+visible = on
+
+[categories.title]
+type = text
+text = {category}
+rect = 210,59,480,56
+valign = center
+size = 34
+font = bold
+color = text
+logo = on
+logo_rect = 210,59,210,56
+z = 10
+
+[categories.full]
+type = text
+text = {system_full}
+rect = 210,121,480,22
+size = 14
+color = dim
+z = 10
+
+[categories.bar]
+type = rect
+rect = 210,153,38,5
+color = accent
+z = 10
+
+[categories.maker]
+type = text
+text = {maker}
+visible_if = {maker}
+rect = 210,167,480,36
+size = 26
+font = bold
+color = text
+z = 10
+
+[categories.maker_none]
+type = text
+text = {category}
+hidden_if = {maker}
+rect = 210,167,480,36
+size = 26
+font = bold
+color = text
+z = 10
+
+[categories.count]
+type = text
+text = {system_year}  |  게임 {games}개
+visible_if = {system_year}
+rect = 210,205,480,26
+size = 18
+color = text
+z = 10
+
+[categories.count_only]
+type = text
+text = 게임 {games}개
+hidden_if = {system_year}
+rect = 210,205,480,26
+size = 18
+color = text
+z = 10
+
+[categories.position]
+type = text
+text = {category_index} / {category_count}
+rect = 210,233,480,24
+size = 16
+color = dim
+z = 10
+
+[categories.preview]
+visible = off
+
+[categories.device]
+type = image
+source = icon
+folder = devices
+rect = 0,66,163,186
+align = left
+valign = bottom
+motion = left
+motion_ms = 280
+z = 15
+
+[categories.list]
+image = icon
+image_fit = cover
+padding = 0
+label = auto
+style = grid
+flow = columns
+rect = 24,264,696,368
+columns = 2
+rows = 2
+peek = 0.83
+gap = 10,10
+edge_margin = 24
+selector = ui/sel_1x1.png
+selector_grow = 7
+shadow = on
+shadow_radius = 2
+card_color = #d9d7d2
+size = 20
+color = text
+scrollbar = auto
+scrollbar_color = #111113
+scrollbar_width = 3
+scrollbar_offset = 0,8
+z = 20
+
+[categories.floor]
+type = reflect
+rect = 0,640,720,80
+alpha = 130
+blur = 2
+z = 40
+
+[games.topbar]
+visible = off
+
+[games.bottombar]
+visible = off
+
+[games.background]
+visible = off
+
+[games.room]
+type = image
+file = ui/bg_1x1.jpg
+rect = 0,0,720,720
+fit = stretch
+dim = 0
+z = 0
+
+[games.brand]
+type = text
+text = JoyLauncher
+rect = 24,14,180,36
+valign = center
+size = 24
+font = bold
+color = text
+z = 5
+
+[games.where]
+type = text
+text = |  {category}
+rect = 188,14,142,36
+valign = center
+size = 17
+color = text
+z = 5
+
+[games.headline]
+type = rect
+rect = 24,57,672,2
+color = rule
+z = 5
+
+[games.battery]
+type = battery
+rect = 596,23,100,20
+color = #111113
+z = 60
+
+[games.hint]
+rect = 696,682,0,0
+size = 15
+color = text
+align = right
+z = 60
+visible = on
+
+[games.system]
+type = text
+text = {category}
+rect = 210,59,480,56
+valign = center
+size = 34
+font = bold
+color = text
+logo = on
+logo_rect = 210,59,210,56
+z = 10
+
+[games.full]
+type = text
+text = {system_full}
+rect = 210,121,480,22
+size = 14
+color = dim
+z = 10
+
+[games.bar]
+type = rect
+rect = 210,153,38,5
+color = accent
+z = 10
+
+[games.title]
+text = {title}
+rect = 210,167,480,36
+size = 24
+font = bold
+color = text
+align = left
+logo = off
+scroll = on
+visible_if = count
+z = 10
+
+[games.meta]
+type = text
+text = {year,genre|  /  }
+rect = 210,205,480,26
+size = 17
+color = text
+scroll = on
+visible_if = count
+z = 10
+
+[games.position]
+type = text
+text = {index} / {count}
+rect = 210,233,480,24
+size = 16
+color = dim
+visible_if = count
+z = 10
+
+[games.info]
+visible = off
+
+[games.media]
+visible = off
+
+[games.prev]
+visible = off
+
+[games.pager]
+visible = off
+
+[games.view]
+visible = off
+
+[games.counter]
+visible = off
+
+[games.tab_all]
+type = text
+text = 전체
+rect = 350,14,50,36
+align = center
+valign = center
+size = 16
+color = text
+scroll = off
+z = 6
+
+[games.tab_all_on]
+type = rect
+rect = 350,50,50,7
+color = accent
+visible_if = {view=all?1:}
+z = 6
+
+[games.tab_fav]
+type = text
+text = 즐겨찾기
+rect = 416,14,84,36
+align = center
+valign = center
+size = 16
+color = text
+scroll = off
+z = 6
+
+[games.tab_fav_on]
+type = rect
+rect = 416,50,84,7
+color = accent
+visible_if = {view=fav?1:}
+z = 6
+
+[games.tab_recent]
+type = text
+text = 최근
+rect = 516,14,56,36
+align = center
+valign = center
+size = 16
+color = text
+scroll = off
+z = 6
+
+[games.tab_recent_on]
+type = rect
+rect = 516,50,56,7
+color = accent
+visible_if = {view=recent?1:}
+z = 6
+
+[games.device]
+type = image
+source = icon
+folder = devices
+rect = 0,66,163,186
+align = left
+valign = bottom
+motion = left
+motion_ms = 280
+z = 15
+
+[games.list]
+image = screenshot
+image_fit = cover
+padding = 0
+label = off
+style = grid
+flow = columns
+rect = 24,264,696,368
+columns = 2
+rows = 2
+peek = 0.83
+gap = 10,10
+edge_margin = 24
+selector = ui/sel_1x1.png
+selector_grow = 7
+shadow = on
+shadow_radius = 2
+card_color = #d9d7d2
+size = 20
+color = text
+scrollbar = auto
+scrollbar_color = #111113
+scrollbar_width = 3
+scrollbar_offset = 0,8
+z = 20
+
+[games.list.band]
+type = image
+file = ui/name.png
+rect = 0,115,244,64
+fit = stretch
+z = 5
+
+[games.list.name]
+type = text
+text = {title}
+rect = 12,141,220,32
+valign = center
+size = 18
+font = bold
+color = #ffffff
+scroll = on
+z = 6
+
+[games.list.favorite]
+type = text
+text = {fav}
+rect = 206,6,30,30
+align = center
+size = 22
+color = #ffd21f
+z = 6
+
+[games.empty_fav_title]
+type = text
+text = 즐겨찾기한 게임이 아직 없습니다
+visible_if = {view=fav?1:}
+hidden_if = count
+rect = 24,403,672,36
+align = center
+valign = center
+size = 24
+font = bold
+color = text
+z = 50
+
+[games.empty_fav_sub]
+type = text
+text = 게임을 고르고 [-] 를 누르면 여기에 모입니다
+visible_if = {view=fav?1:}
+hidden_if = count
+rect = 24,445,672,30
+align = center
+valign = center
+size = 17
+color = dim
+z = 50
+
+[games.empty_recent_title]
+type = text
+text = 최근에 실행한 게임이 아직 없습니다
+visible_if = {view=recent?1:}
+hidden_if = count
+rect = 24,403,672,36
+align = center
+valign = center
+size = 24
+font = bold
+color = text
+z = 50
+
+[games.empty_recent_sub]
+type = text
+text = 게임을 실행하면 최근 순서로 쌓입니다
+visible_if = {view=recent?1:}
+hidden_if = count
+rect = 24,445,672,30
+align = center
+valign = center
+size = 17
+color = dim
+z = 50
+
+[games.floor]
+type = reflect
+rect = 0,640,720,80
+alpha = 130
+blur = 2
+z = 40

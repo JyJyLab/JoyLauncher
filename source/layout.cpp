@@ -525,10 +525,11 @@ bool SetProp(Elem &e, const std::string &key, const std::string &val, bool isNew
     bool b;
     if (key == "type") {
         int t;
-        if (!ParseChoice(val, {"rect", "image", "text", "list", "preview", "media", "info", "battery", "pager"}, t))
-            return bad("type: rect / image / text / list / preview / media / info / battery / pager");
+        if (!ParseChoice(val, {"rect", "image", "text", "list", "preview", "media", "info", "battery", "pager", "reflect"}, t))
+            return bad("type: rect / image / text / list / preview / media / info / battery / pager / reflect");
         e.type = (ElemType)t;
         if (isNew && (e.type == ElemType::List || e.type == ElemType::Info || e.type == ElemType::Pager)) e.color.name = "dim";
+        if (isNew && e.type == ElemType::Reflect) e.alpha = 80;
         if (isNew && e.type == ElemType::Image) e.align = e.valign = 1;  // 그림은 칸 가운데가 기본
         return true;
     }
@@ -582,7 +583,12 @@ bool SetProp(Elem &e, const std::string &key, const std::string &val, bool isNew
     if (key == "alpha") return (ParseInt(val, e.alpha) && e.alpha >= 0 && e.alpha <= 255) || bad("0~255");
     if (key == "dim") return (ParseInt(val, e.dim) && e.dim >= 0 && e.dim <= 255) || bad("0~255");
     if (key == "tint") { if (!ParseColor(val, e.tint)) return bad("color"); e.hasTint = true; return true; }
+    if (key == "motion") return ParseChoice(val, {"none", "left", "right", "up", "down"}, e.motion) || bad("none / left / right / up / down");
+    if (key == "motion_ms") return (ParseInt(val, e.motionMs) && e.motionMs >= 0 && e.motionMs <= 3000) || bad("0~3000");
+    if (key == "blur") return (ParseInt(val, e.blur) && e.blur >= 0 && e.blur <= 3) || bad("0~3");
     // list
+    if (key == "flow") return ParseChoice(val, {"rows", "columns"}, e.flow) || bad("rows / columns");
+    if (key == "image_fit") return ParseChoice(val, {"contain", "cover"}, e.imageFit) || bad("contain / cover");
     if (key == "style") return ParseChoice(val, {"text", "grid", "carousel"}, e.style) || bad("text / grid / carousel");
     if (key == "direction") return ParseChoice(val, {"horizontal", "vertical"}, e.direction) || bad("horizontal / vertical");
     if (key == "edge_fit") return ParseChoice(val, {"align", "shrink"}, e.edgeFit) || bad("align / shrink");
@@ -678,7 +684,7 @@ bool SetProp(Elem &e, const std::string &key, const std::string &val, bool isNew
     }
     if (key == "image") {
         int s;
-        if (!ParseChoice(val, {"icon", "boxart", "logo", "none"}, s)) return bad("icon / boxart / logo / none");
+        if (!ParseChoice(val, {"icon", "boxart", "logo", "screenshot", "none"}, s)) return bad("icon / boxart / logo / screenshot / none");
         e.image = Lower(Trim(val));
         return true;
     }
@@ -920,7 +926,8 @@ static void FitElem(Elem &e, float fx, int dW) {
         // 격자: 열 수를 줄여 칸 모양을 지킴 (5열 → 4:3 화면에서 4열)
         int oc = e.columns, nc = std::max(1, (int)lroundf(oc * ex));
         e.gapX = (int)lroundf(e.gapX * std::min(1.0f, ex));
-        float oldCell = ow > 0 ? (ow - e.gapX * (oc - 1)) / (float)oc : 0, newCell = (e.w - e.gapX * (nc - 1)) / (float)nc;
+        float pk = e.flow == 1 ? e.peek : 0;  // 옆으로 넘기는 격자는 오른쪽 엿보기만큼 칸이 좁음
+        float oldCell = ow > 0 ? (ow - e.gapX * (oc - 1 + pk)) / (oc + pk) : 0, newCell = (e.w - e.gapX * (nc - 1 + pk)) / (nc + pk);
         e.columns = nc;
         if (e.itemW > 0) e.itemW = (int)lroundf(e.itemW * (oldCell > 0 ? newCell / oldCell : 1.0f));
         FitChildren(e, oldCell > 0 ? newCell / oldCell : 1.0f);
