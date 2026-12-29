@@ -186,8 +186,8 @@ visible = off
 visible = off
 
 [categories.hint]
-rect = 1246,672,0,0
-size = 24
+rect = 1246,676,0,0
+size = 18
 color = text
 align = right
 visible = on
@@ -218,8 +218,8 @@ visible = off
 visible = off
 
 [games.hint]
-rect = 1246,674,0,0
-size = 22
+rect = 1246,676,0,0
+size = 18
 color = text
 align = right
 visible = on
@@ -256,27 +256,27 @@ scroll = on
 [categories.count]
 type = text
 text = {games} games in your collection
-rect = 36,202,1000,36
-size = 28
+rect = 36,208,1000,28
+size = 21
 color = dim
 
 [categories.position]
 type = text
 text = {category_index} / {category_count}
-rect = 1044,84,200,36
-size = 28
+rect = 1090,91,154,24
+size = 19
 color = text
 align = right
 
 [categories.list]
 style = carousel
 direction = horizontal
-rect = 0,240,1280,384
-item_size = 376,376
-spacing = 352
+rect = 0,242,1280,378
+item_size = 360,360
+spacing = 320
 visible_items = 5
-center_scale = 1.0
-side_scale = 0.84
+center_scale = 1.14
+side_scale = 0.77
 side_alpha = 190
 image = icon
 padding = 0
@@ -285,7 +285,7 @@ card_grow = 0
 selector = ui/blank.png
 selector_grow = 0
 label = auto
-size = 28
+size = 20
 color = text
 anim_ms = 220
 
@@ -302,8 +302,8 @@ scroll = on
 [games.total]
 type = text
 text = {games} GAMES
-rect = 1044,112,200,36
-size = 26
+rect = 1090,129,154,28
+size = 18
 color = text
 align = right
 
@@ -328,39 +328,39 @@ visible = off
 [games.tab_all]
 type = text
 text = 전체
-rect = 36,168,65,38
-size = 27
+rect = 36,177,65,30
+size = 19
 color = text
 
 [games.underline_all]
 type = rect
-rect = 36,208,54,4
+rect = 36,208,65,3
 color = accent
 visible_if = {view=all?1:}
 
 [games.tab_fav]
 type = text
 text = 즐겨찾기
-rect = 124,168,130,38
-size = 27
+rect = 130,177,110,30
+size = 19
 color = text
 
 [games.underline_fav]
 type = rect
-rect = 124,208,108,4
+rect = 130,208,110,3
 color = accent
 visible_if = {view=fav?1:}
 
 [games.tab_recent]
 type = text
 text = 최근 실행
-rect = 266,168,140,38
-size = 27
+rect = 266,177,110,30
+size = 19
 color = text
 
 [games.underline_recent]
 type = rect
-rect = 266,208,116,4
+rect = 266,208,110,3
 color = accent
 visible_if = {view=recent?1:}
 
@@ -369,10 +369,10 @@ visible_if = {view=recent?1:}
 type = text
 text = 즐겨찾기한 게임이 아직 없습니다
 visible_if = {view=fav?1:}
-rect = 34,380,600,50
+rect = 34,380,540,36
 align = center
 valign = center
-size = 32
+size = 24
 font = bold
 color = text
 hidden_if = count
@@ -382,10 +382,10 @@ z = 50
 type = text
 text = 최근에 실행한 게임이 아직 없습니다
 visible_if = {view=recent?1:}
-rect = 34,380,600,50
+rect = 34,380,540,36
 align = center
 valign = center
-size = 32
+size = 24
 font = bold
 color = text
 hidden_if = count
@@ -395,10 +395,10 @@ z = 50
 type = text
 text = 게임을 고르고 [-] 를 누르면 여기에 모입니다
 visible_if = {view=fav?1:}
-rect = 34,434,600,40
+rect = 34,422,540,30
 align = center
 valign = center
-size = 24
+size = 17
 color = dim
 hidden_if = count
 z = 50
@@ -407,41 +407,41 @@ z = 50
 type = text
 text = 게임을 실행하면 최근 순서로 쌓입니다
 visible_if = {view=recent?1:}
-rect = 34,434,600,40
+rect = 34,422,540,30
 align = center
 valign = center
-size = 24
+size = 17
 color = dim
 hidden_if = count
 z = 50
 
 [games.list]
 style = text
-rect = 34,228,610,414
-rows = 9
-row_height = 46
+rect = 34,242,540,392
+rows = 14
+row_height = 28
 label = off
 selector = ui/row-selection.png
 selector_grow = 0
 selection = #dedbd3
 color = text
 selected_color = text
-size = 29
+size = 18
 anim_ms = 180
 
 [games.list.number]
 type = text
 text = {num}
-rect = 12,0,46,46
-size = 22
+rect = 12,0,34,28
+size = 14
 color = dim
 valign = center
 
 [games.list.name]
 type = text
 text = {title}
-rect = 66,0,500,46
-size = 29
+rect = 56,0,445,28
+size = 18
 color = text
 valign = center
 scroll = on
@@ -449,8 +449,8 @@ scroll = on
 [games.list.favorite]
 type = text
 text = {fav}
-rect = 570,0,34,46
-size = 27
+rect = 509,0,23,28
+size = 17
 color = text
 align = center
 valign = center
@@ -459,22 +459,22 @@ valign = center
 type = image
 source = screenshot
 fallback = ui/no-image.png
-rect = 682,176,564,310
+rect = 616,177,628,345
 fit = contain
 z = 30
 
 [games.cover]
 type = image
 source = boxart
-rect = 1104,372,142,170
+rect = 1084,411,150,172
 fit = contain
 z = 40
 
 [games.selected_title]
 type = text
 text = {title}
-rect = 682,498,410,54
-size = 38
+rect = 616,533,450,42
+size = 28
 color = text
 font = bold
 scroll = on
@@ -482,23 +482,23 @@ scroll = on
 [games.metadata]
 type = text
 text = {developer,year,genre| / }
-rect = 682,560,564,36
-size = 26
+rect = 616,582,628,26
+size = 16
 color = dim
 scroll = on
 
 [games.position]
 type = text
 text = {index} / {count}
-rect = 682,604,200,34
-size = 26
+rect = 616,620,160,24
+size = 17
 color = text
 
 [games.collection]
 type = text
 text = {category} COLLECTION
-rect = 890,609,356,28
-size = 18
+rect = 808,622,436,20
+size = 13
 color = dim
 align = right
 scroll = off
@@ -574,8 +574,8 @@ z = 5
 [categories.motto]
 type = text
 text = CURATED FOR THE WAY YOU PLAY.
-rect = 36,680,0,0
-size = 17
+rect = 81,679,0,0
+size = 14
 color = text
 z = 5
 
@@ -587,12 +587,12 @@ z = 5
 
 [games.vline]
 type = rect
-rect = 662,176,1,466
+rect = 594,176,1,458
 color = #b9b7b0
 z = 5
 
 [games.list.rule]
 type = rect
-rect = 0,45,0,1
+rect = 0,27,0,1
 color = #dedbd3
 z = -1
