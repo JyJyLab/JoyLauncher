@@ -199,6 +199,19 @@ bool FolderPickerResult(std::string &out) {
     return true;
 }
 
+// 데스크톱 시험: JOY_SEARCH=<입력할 글>
+static bool gTextPending = false;
+bool OpenTextPrompt(const std::string &, const std::string &, const std::string &) {
+    gTextPending = true;
+    return true;
+}
+bool TextPromptResult(std::string &out) {
+    if (!gTextPending) return false;
+    gTextPending = false;
+    out = Env("JOY_SEARCH");
+    return true;
+}
+
 int Battery(bool &charging) {
     std::string b = Env("JOY_BATTERY");
     if (b.empty()) return -1;

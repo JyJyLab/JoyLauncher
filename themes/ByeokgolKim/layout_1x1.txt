@@ -138,14 +138,179 @@ color = #ececeef0
 z = 20
 
 [games.list]
-rect = 24,342,672,308
-rows = 7
+rect = 24,386,672,264
+rows = 6
 row_height = 44
 size = 23
 text_offset = 18
 color = #505058
 selected_color = #101014
 selection = #00000026
+
+[games.view]
+visible = off
+
+# 보기 탭: [ZL] [ZR] 로 전체 / 즐겨찾기 / 최근 실행을 바꿈. 고른 탭은 어두운 칸 + 흰 글자
+[games.tabsel_all]
+type = rect
+rect = 180,342,100,38
+color = #54545e
+visible_if = {view=all?1:}
+z = 30
+
+[games.tab_all]
+type = text
+text = 전체
+rect = 180,342,100,38
+align = center
+valign = center
+size = 18
+color = #505058
+hidden_if = {view=all?1:}
+z = 31
+
+[games.tabon_all]
+type = text
+text = 전체
+rect = 180,342,100,38
+align = center
+valign = center
+size = 18
+font = bold
+color = #ffffff
+visible_if = {view=all?1:}
+z = 31
+
+[games.tabsel_fav]
+type = rect
+rect = 280,342,130,38
+color = #54545e
+visible_if = {view=fav?1:}
+z = 30
+
+[games.tab_fav]
+type = text
+text = 즐겨찾기
+rect = 280,342,130,38
+align = center
+valign = center
+size = 18
+color = #505058
+hidden_if = {view=fav?1:}
+z = 31
+
+[games.tabon_fav]
+type = text
+text = 즐겨찾기
+rect = 280,342,130,38
+align = center
+valign = center
+size = 18
+font = bold
+color = #ffffff
+visible_if = {view=fav?1:}
+z = 31
+
+[games.tabsel_recent]
+type = rect
+rect = 410,342,130,38
+color = #54545e
+visible_if = {view=recent?1:}
+z = 30
+
+[games.tab_recent]
+type = text
+text = 최근 실행
+rect = 410,342,130,38
+align = center
+valign = center
+size = 18
+color = #505058
+hidden_if = {view=recent?1:}
+z = 31
+
+[games.tabon_recent]
+type = text
+text = 최근 실행
+rect = 410,342,130,38
+align = center
+valign = center
+size = 18
+font = bold
+color = #ffffff
+visible_if = {view=recent?1:}
+z = 31
+
+[games.tabkey_l]
+type = text
+text = [ZL]
+rect = 168,342,0,38
+align = right
+valign = center
+size = 18
+color = #505058
+z = 31
+
+[games.tabkey_r]
+type = text
+text = [ZR]
+rect = 552,342,0,38
+align = left
+valign = center
+size = 18
+color = #505058
+z = 31
+
+# 빈 보기 안내 (기본 안내 대신 목록 판 위에)
+[games.empty_fav_title]
+type = text
+text = 즐겨찾기한 게임이 아직 없습니다
+visible_if = {view=fav?1:}
+rect = 24,470,672,36
+align = center
+valign = center
+size = 22
+font = bold
+color = #303038
+hidden_if = count
+z = 31
+
+[games.empty_recent_title]
+type = text
+text = 최근에 실행한 게임이 아직 없습니다
+visible_if = {view=recent?1:}
+rect = 24,470,672,36
+align = center
+valign = center
+size = 22
+font = bold
+color = #303038
+hidden_if = count
+z = 31
+
+[games.empty_fav_sub]
+type = text
+text = 게임을 고르고 [-] 를 누르면 여기에 모입니다
+visible_if = {view=fav?1:}
+rect = 24,512,672,30
+align = center
+valign = center
+size = 17
+color = #505058
+hidden_if = count
+z = 31
+
+[games.empty_recent_sub]
+type = text
+text = 게임을 실행하면 최근 순서로 쌓입니다
+visible_if = {view=recent?1:}
+rect = 24,512,672,30
+align = center
+valign = center
+size = 17
+color = #505058
+hidden_if = count
+z = 31
 
 [games.list.rule]
 type = rect
@@ -166,5 +331,19 @@ rect = 400,682,0,0
 align = center
 
 [strings]
-hint.games = [A] 실행 [B] 카테고리 [L][R] 이동 [ZL][ZR] 페이지 [-] 즐겨찾기 [X] BGM [Y] 옵션
+hint.games = [A] 실행 [B] 카테고리 [L][R] 이동 [ZL][ZR] 보기 전환 [-] 즐겨찾기 [X] BGM [Y] 옵션
 hint.categories = [A] 열기 [B] 종료 [X] BGM [Y] 옵션
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
+
+[strings.en]
+즐겨찾기한 게임이 아직 없습니다 = No favorites yet
+최근에 실행한 게임이 아직 없습니다 = No recently played games yet
+게임을 고르고 [-] 를 누르면 여기에 모입니다 = Select a game and press [-] to add it here
+게임을 실행하면 최근 순서로 쌓입니다 = Games you play will show up here
+hint.games = [A] Play [B] Back [L][R] Category [ZL][ZR] View [-] Favorite [X] BGM [Y] Options
+전체 = All
+즐겨찾기 = Favorites
+최근 실행 = Recent
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =

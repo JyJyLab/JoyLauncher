@@ -115,8 +115,14 @@ Android's **Back** equals B.
 - **Button names**: `+` `−` for Nintendo controllers, `START` `SELECT` for the others.
 - **Swap A and B** (Options → System settings): B selects and A cancels; the button names on screen follow.
 
+### Touch (2.0.1+)
+Always available, also with a controller connected.
+- Drag a list to scroll it (flick to glide). In text game lists the selection bar follows the drag and the list scrolls only when the bar reaches the edge. Tap an item to select it, tap the selected item again to open / play. Long press = options (Y).
+- In the game list, swipe across the list direction for the previous / next category. Tap a button in the bottom hint (`[B] Categories` …) to press it.
+- Menus: tap a row to run it, use ◀ ▶ on the selected row to adjust, tap outside to close. In the theme and app lists the first tap selects and the second runs.
+
 ## 6. On-screen controller
-Touch buttons appear when no controller is connected. They hide when a controller is connected or a button is pressed, and show again when you touch the screen. **Options → System settings → On-screen controller**: Auto / Always / Off.
+Touch buttons appear when no controller is connected and hide when one is. From 2.0.1, touching the screen no longer brings them up while a controller is connected. **Options → System settings → On-screen controller**: Auto / Always / Off.
 
 ## 7. Sound: BGM and video sound
 **X** opens **BGM / sound** (the same item is in Options → System settings). Only **one** of these is heard at a time; BGM and video sound never play together.
@@ -148,6 +154,10 @@ The top of the Options window holds three groups plus Language, Check for update
 - **Theme settings**: Choose theme (select, delete, download the stock themes, receive from PC) · Screen effects · Preview videos · Receive themes from PC (FTP)
 - **System settings**: BGM / sound (same as X, chapter 7) · Swap A and B · On-screen controller
 - Language · Check for updates · Exit
+
+- **Search games by name / Sort games** (2.0.1+): search covers all categories and ignores spaces, case, punctuation and word order; B returns to where you were. Sort by name, recently played, most launched or play time.
+- **Play time** (2.0.1+): time from starting a game until you return to the launcher, shown under Y → "This game". Device sleep is excluded, time spent in other apps before returning is included, at most 12 hours per session.
+- **Back up · restore saves** (2.0.1+): copies saves from well-known emulator folders in shared storage to `/JoyLauncher/backup/<date_time>/`. Current saves are backed up before a restore; the latest 5 manual and 5 automatic backups are kept. Emulators that save in `Android/data` cannot be read on Android 11+, and 3DS saves and RetroArch saves kept in ROM folders are not included.
 
 ## 10. Themes (compatible with the Switch version)
 The theme syntax is the same. Themes from the Switch version work here as they are, and the other way round.

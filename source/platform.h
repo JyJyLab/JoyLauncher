@@ -52,6 +52,11 @@ bool OpenFolderPicker();
 // 폴더 선택 결과: 다 골랐으면 true + out (실제 경로 / "" = 취소 / "!이유" = 실제 경로가 없는 위치)
 bool FolderPickerResult(std::string &out);
 
+// 글 입력 창 (제목 + 입력 칸 + 확인·취소). 열 수 없으면 false
+bool OpenTextPrompt(const std::string &title, const std::string &ok, const std::string &cancel);
+// 입력 결과: 창이 닫혔으면 true + out ("" = 취소)
+bool TextPromptResult(std::string &out);
+
 // ---- 기기 상태
 // 전지 잔량 0~100 (-1 = 모름)
 int Battery(bool &charging);

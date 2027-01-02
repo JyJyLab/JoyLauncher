@@ -3,8 +3,10 @@
 package com.jyjylab.joylauncher;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
@@ -22,7 +24,14 @@ import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.util.Log;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.TextView;
 
 import org.libsdl.app.SDLActivity;
 
@@ -548,6 +557,69 @@ public class JoyActivity extends SDLActivity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    // ---- 글 입력 창 (게임 이름 검색): 안드로이드 키보드를 그대로 쓰려고 기본 창으로 띄운다 (한글 조합·음성 입력 등)
+    private static volatile int textState = 0;         // 0 없음 / 1 입력 중 / 2 결과 있음
+    private static volatile String textResult = "";    // "" = 취소
+
+    public static boolean openTextPrompt(final String title, final String ok, final String cancel) {
+        final JoyActivity act = self;
+        if (act == null) return false;
+        textResult = "";
+        textState = 1;
+        act.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    AlertDialog.Builder box = new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+                    final EditText edit = new EditText(box.getContext());  // 창과 같은 색·글자
+                    edit.setSingleLine(true);
+                    edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    edit.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+                    edit.setFilters(new InputFilter[] {new InputFilter.LengthFilter(40)});
+                    final AlertDialog d = box.setTitle(title)
+                            .setView(edit)
+                            .setPositiveButton(ok, new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface di, int which) {
+                                    textResult = edit.getText().toString().trim();
+                                }
+                            })
+                            .setNegativeButton(cancel, null)
+                            .create();
+                    edit.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+                        @Override
+                        public boolean onEditorAction(TextView v, int action, KeyEvent ev) {
+                            if (ev != null && ev.getAction() != KeyEvent.ACTION_DOWN) return true;
+                            textResult = edit.getText().toString().trim();
+                            d.dismiss();
+                            return true;
+                        }
+                    });
+                    d.setOnDismissListener(new DialogInterface.OnDismissListener() {  // 어떻게 닫혀도 결과를 넘김
+                        @Override
+                        public void onDismiss(DialogInterface di) {
+                            textState = 2;
+                        }
+                    });
+                    if (d.getWindow() != null) d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+                    d.show();
+                    edit.requestFocus();
+                } catch (Throwable t) {
+                    Log.w(TAG, "openTextPrompt: " + t);
+                    textState = 2;
+                }
+            }
+        });
+        return true;
+    }
+
+    // 입력 결과 (한 번만). null = 아직 입력 중 또는 연 적 없음
+    public static String textPromptResult() {
+        if (textState != 2) return null;
+        textState = 0;
+        return textResult;
     }
 
     // content://com.android.externalstorage.documents/tree/primary%3AJY_Data%2FRoms → /storage/emulated/0/JY_Data/Roms

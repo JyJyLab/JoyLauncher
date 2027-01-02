@@ -17,6 +17,8 @@ It reads **Pegasus metadata** or **ES-DE game lists** in your ROM folders, shows
 - **App Favorites**: pick installed apps into a category (Options → ROMs & apps → Manage App Favorites)
 - **Sound choice (X button)**: Common BGM, Theme BGM, Video sound or Silent, one at a time. Every theme can carry its own BGM (`themes/<theme>/bgm`)
 - **Button names follow the controller**: `+` `−` for Nintendo pads, `START` `SELECT` for the others. Option to swap A/B (select/cancel)
+- **Touch**: drag lists to scroll, tap to select and play (with or without a controller)
+- Search, sorting, play time, save backup
 - **On-screen controller**: touch buttons appear when no controller is connected
 - Box art, screenshots and **preview videos**: when the selected game has a video it plays in place of the screenshot (can be turned off in Options → Theme settings)
 - Themes: per-category backgrounds and logos, screen layouts with `layout.txt` (grids, carousels, fonts, colors, transitions). Five stock themes included. Also receives themes from the PC Theme Builder (Switch version) over FTP

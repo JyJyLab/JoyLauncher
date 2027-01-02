@@ -242,31 +242,30 @@ void OverlayReleaseAll(std::vector<OverlayPress> &out) {
     gFinger.clear();
 }
 
-bool OverlayEvent(const SDL_Event &e, bool active, std::vector<OverlayPress> &out) {
+bool OverlayEvent(const SDL_Event &e, bool active, std::vector<OverlayPress> &out, float &x, float &y, bool &ok) {
+    ok = false;
     if (e.type != SDL_FINGERDOWN && e.type != SDL_FINGERUP && e.type != SDL_FINGERMOTION) return false;
     const SDL_TouchFingerEvent &tf = e.tfinger;
+    auto it = gFinger.find(tf.fingerId);
     if (e.type == SDL_FINGERUP) {
-        auto it = gFinger.find(tf.fingerId);
-        if (it != gFinger.end()) {
-            if (it->second >= 0 && it->second < (int)gBtns.size()) out.push_back({gBtns[it->second].id, false});
-            gFinger.erase(it);
-        }
+        if (it == gFinger.end()) return false;
+        if (it->second >= 0 && it->second < (int)gBtns.size()) out.push_back({gBtns[it->second].id, false});
+        gFinger.erase(it);
         return true;
     }
-    if (!active || gBtns.empty()) return true;
-    float x, y;
-    if (!FingerPos(tf, x, y)) return true;
-    auto it = gFinger.find(tf.fingerId);
+    ok = FingerPos(tf, x, y);
+    if (!ok) return it != gFinger.end();
     if (e.type == SDL_FINGERDOWN) {
-        int h = Hit(x, y);
-        if (h < 0) return true;
+        int h = active && !gBtns.empty() ? Hit(x, y) : -1;
+        if (h < 0) return false;
         if (it != gFinger.end() && it->second >= 0) out.push_back({gBtns[it->second].id, false});
         gFinger[tf.fingerId] = h;
         out.push_back({gBtns[h].id, true});
         return true;
     }
+    if (it == gFinger.end()) return false;
     // 움직임: 방향키 위에서 민 손가락은 다른 방향으로 옮겨 간다
-    if (it == gFinger.end() || it->second < 0 || gBtns[it->second].group != 1) return true;
+    if (!active || it->second < 0 || it->second >= (int)gBtns.size() || gBtns[it->second].group != 1) return true;
     int h = Hit(x, y, 1);
     if (h >= 0 && h != it->second) {
         out.push_back({gBtns[it->second].id, false});

@@ -1,5 +1,6 @@
 // 게임 목록 (페가수스 metadata.pegasus.txt · ES-DE gamelist.xml · 롬 폴더 자동 인식)
 #pragma once
+#include <atomic>
 #include <map>
 #include <string>
 #include <vector>
@@ -43,6 +44,10 @@ void SetEsdeCandidates(const std::vector<std::string> &dirs);
 std::string EsdeLocate(const std::vector<std::string> &rootDirs);
 
 // 게임 목록 저장/불러오기. 서명(sig)이 같을 때만 저장된 목록을 쓴다.
+// 서명 = 앞부분(버전·코어·에뮬·설정, 빠름) + TAB + 폴더 부분(롬 폴더 구성, 느림 — 다른 스레드에서 불러도 됨)
+std::string LibrarySignatureBase(const std::vector<std::string> &rootDirs);
+std::string LibraryFolderSignature(const std::vector<std::string> &rootDirs, const std::atomic<bool> *cancel = nullptr);
 std::string LibrarySignature(const std::vector<std::string> &rootDirs);
+bool ReadCacheSignature(const std::string &path, std::string &base, std::string &folder);  // 저장된 목록의 서명
 bool SaveLibraryCache(const std::string &path, const std::string &sig, const std::vector<Collection> &cols);
 bool LoadLibraryCache(const std::string &path, const std::string &sig, std::vector<Collection> &cols, bool ignoreSig = false);  // ignoreSig: 서명 무시 (롬 삭제 때 목록 정리용)

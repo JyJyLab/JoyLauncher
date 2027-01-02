@@ -848,37 +848,67 @@ std::vector<Collection> LoadLibrary(const std::vector<std::string> &rootDirs, st
 // 다음이 바뀌면 자동으로 다시 읽는다: 런처 버전, 롬 폴더 구성(2단계), metadata.pegasus.txt·gamelist.xml 의
 // 수정 시각·크기, 사용자 기종 표(custom_systems), emulators.txt 에 적은 이름. (롬·그림만 넣고 뺀 경우는 메뉴에서 새로 고침)
 namespace {
-const char *kCacheMagic = "JOYLIB A5";  // A3: 목록 루트 하위 폴더·압축 파일 규칙 (A20), A4: webp 그림·설명의 \\n (A24), A5: 루트 자동 인식·롬 파일 서명 (A28)
+const char *kCacheMagic = "JOYLIB A6";  // A6: 서명을 앞부분·폴더 둘로 나눔 (2.0.1), A3: 목록 루트 하위 폴더·압축 파일 규칙 (A20), A4: webp 그림·설명의 \\n (A24), A5: 루트 자동 인식·롬 파일 서명 (A28)
 
 // 목록을 다시 읽어야 하는지 가리는 서명. LoadLibrary 의 Scan 과 같은 규칙으로 훑는다:
 // 목록 파일이 있는 폴더는 그 파일의 시각·크기, 자동 인식하는 폴더(목록 파일도 없고 위 폴더에도 없음)는 롬 파일 이름.
 // 메타데이터 폴더 아래(게임 데이터 폴더, JoiPlay 게임 등)는 파일을 훑지 않는다 (느려짐 — RP6 에서 4초 → 21초 였음)
-void SigDir(const std::string &dir, int depth, std::string &sig, bool parentHasMeta) {
-    if (IsMediaFolder(dir)) return;
+// 전역 상태(폴더 기억)를 쓰지 않으므로 다른 스레드(libwatch)에서 불러도 된다. 폴더는 한 번만 훑는다 (d_type, 모르면 stat)
+bool EntryIsDir(const std::string &dir, const dirent *e) {
+#ifndef _WIN32
+    if (e->d_type == DT_DIR) return true;
+    if (e->d_type == DT_REG) return false;
+#endif
+    struct stat st;
+    return stat((dir + "/" + e->d_name).c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+void SigDir(const std::string &dir, int depth, std::string &sig, bool parentHasMeta, const std::atomic<bool> *cancel) {
+    if ((cancel && *cancel) || IsMediaFolder(dir)) return;
     sig += "D" + dir + "\n";
     bool meta = false;
     for (const char *f : {"/metadata.pegasus.txt", "/gamelist.xml"}) {
-        struct stat st;  // 직접 stat (폴더 기억으로 확인하면 맨 아래 폴더까지 통째로 읽게 되어 느림: JoiPlay 게임 폴더 등)
+        struct stat st;
         if (stat((dir + f).c_str(), &st) == 0) {
             meta = true;
             sig += std::string(f) + " " + std::to_string((long long)st.st_mtime) + " " + std::to_string((long long)st.st_size) + "\n";
         }
     }
-    if (!meta && !parentHasMeta) {  // 자동 인식 폴더: 롬만 넣고 빼도 다음 시작 때 다시 읽게
+    bool listRoms = !meta && !parentHasMeta;  // 자동 인식 폴더: 롬만 넣고 빼도 다음 시작 때 다시 읽게 (롬 파일 이름)
+    bool countAll = meta && !parentHasMeta;   // 목록 폴더도 목록 밖 롬을 넣으므로 항목 수로 확인
+    if (!listRoms && !countAll && depth <= 0) return;
+    std::vector<std::string> subs, files;
+    long n = 0;
+    if (DIR *d = opendir(dir.c_str())) {
+        while (dirent *e = readdir(d)) {
+            if (cancel && *cancel) break;
+            n++;
+            if (e->d_name[0] == '.' || (!listRoms && depth <= 0)) continue;
+            if (EntryIsDir(dir, e)) subs.push_back(e->d_name);
+            else if (listRoms) files.push_back(e->d_name);
+        }
+        closedir(d);
+    }
+    if (cancel && *cancel) return;
+    if (countAll) sig += "n" + std::to_string(n) + "\n";
+    if (listRoms && !files.empty()) {
         const EmuSystem *sys = SystemForDir(dir);
         bool user = !sys && EmuUserHas(Base(dir));
-        for (const auto &f : ListDir(dir, false))
+        std::sort(files.begin(), files.end());
+        for (const auto &f : files)
             if (IsRomFile(f, sys, user)) sig += "F" + f + "\n";
-    } else if (meta && !parentHasMeta) {  // 목록 폴더도 목록 밖 롬을 넣으므로 항목 수로 확인
-        if (DIR *d = opendir(dir.c_str())) {
-            long n = 0;
-            while (readdir(d)) n++;
-            closedir(d);
-            sig += "n" + std::to_string(n) + "\n";
-        }
     }
     if (depth <= 0) return;
-    for (const auto &s : ListDir(dir, true)) SigDir(dir + "/" + s, depth - 1, sig, meta || parentHasMeta);
+    std::sort(subs.begin(), subs.end());
+    for (const auto &s : subs) SigDir(dir + "/" + s, depth - 1, sig, meta || parentHasMeta, cancel);
+}
+
+std::string SigHash(const std::string &sig) {
+    uint64_t h = 1469598103934665603ULL;
+    for (unsigned char ch : sig) h = (h ^ ch) * 1099511628211ULL;
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%016llx", (unsigned long long)h);
+    return buf;
 }
 
 std::string Esc(const std::string &s) {
@@ -927,11 +957,8 @@ std::string EsdeLocate(const std::vector<std::string> &rootDirs) {
     return gEsdeDir;
 }
 
-std::string LibrarySignature(const std::vector<std::string> &rootDirs) {
+std::string LibrarySignatureBase(const std::vector<std::string> &rootDirs) {
     std::string sig = std::string(kCacheMagic) + " " + __DATE__ + " " + __TIME__ + "\n";
-    // 폴더마다 한 번만 읽고(d_type) 기억해 둔다: 항목마다 stat 을 부르지 않음
-    gDirCache.clear();
-    gDirCacheOn = true;
     sig += EmuSignature();
     // ES-DE 폴더와 그 목록들
     FindEsde(rootDirs);
@@ -944,18 +971,35 @@ std::string LibrarySignature(const std::vector<std::string> &rootDirs) {
                 sig += "G" + d + " " + std::to_string((long long)st.st_mtime) + " " + std::to_string((long long)st.st_size) + "\n";
         }
     }
+    for (const auto &r : rootDirs)
+        if (IsDir(r)) sig += "R" + r + "\n";
+    return SigHash(sig);
+}
+
+std::string LibraryFolderSignature(const std::vector<std::string> &rootDirs, const std::atomic<bool> *cancel) {
+    std::string sig;
     for (const auto &r : rootDirs) {
-        if (!IsDir(r)) continue;
+        struct stat st;
+        if (stat(r.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) continue;
         sig += "R" + r + "\n";
-        SigDir(r, 2, sig, false);
+        SigDir(r, 2, sig, false, cancel);
     }
-    gDirCacheOn = false;
-    gDirCache.clear();
-    uint64_t h = 1469598103934665603ULL;
-    for (unsigned char ch : sig) h = (h ^ ch) * 1099511628211ULL;
-    char buf[32];
-    snprintf(buf, sizeof(buf), "%016llx", (unsigned long long)h);
-    return buf;
+    return cancel && *cancel ? "" : SigHash(sig);
+}
+
+std::string LibrarySignature(const std::vector<std::string> &rootDirs) {
+    return LibrarySignatureBase(rootDirs) + "\t" + LibraryFolderSignature(rootDirs);
+}
+
+bool ReadCacheSignature(const std::string &path, std::string &base, std::string &folder) {
+    std::ifstream in(path, std::ios::binary);
+    std::string line, magic = std::string(kCacheMagic) + "\t";
+    if (!std::getline(in, line) || line.rfind(magic, 0) != 0) return false;
+    size_t t = line.find('\t', magic.size());
+    if (t == std::string::npos) return false;
+    base = line.substr(magic.size(), t - magic.size());
+    folder = line.substr(t + 1);
+    return true;
 }
 
 bool SaveLibraryCache(const std::string &path, const std::string &sig, const std::vector<Collection> &cols) {

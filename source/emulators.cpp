@@ -2,6 +2,7 @@
 #include "emulators.h"
 
 #include "esde.h"
+#include "safefile.h"
 #include "i18n.h"
 #include "platform.h"
 
@@ -296,10 +297,10 @@ void LoadUser() {
     }
 }
 void SaveUser() {
-    std::ofstream o(gUserFile, std::ios::binary | std::ios::trunc);
-    if (!o) return;
+    std::ostringstream o;
     o << kUserHeader;
     for (const auto &kv : gUser) o << kv.first << "=" << kv.second << "\n";
+    SafeWrite(gUserFile, o.str());
 }
 // 게임별 실행기 (A49): game_emu.txt (<에뮬 이름><TAB><롬 절대 경로>)
 void LoadGameEmus() {
@@ -320,8 +321,9 @@ void SaveGameEmus() {
         remove(gGameEmuFile.c_str());
         return;
     }
-    std::ofstream o(gGameEmuFile, std::ios::binary | std::ios::trunc);
+    std::ostringstream o;
     for (const auto &kv : gGameEmu) o << kv.second << "\t" << kv.first << "\n";
+    SafeWrite(gGameEmuFile, o.str());
 }
 
 const std::string *UserValue(const std::string &key) {

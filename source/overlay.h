@@ -18,8 +18,9 @@ void OverlayInit(SDL_Renderer *r, const std::vector<char> *bold);
 void OverlayShutdown();
 // 화면 크기가 바뀌었거나 그림 장치가 다시 만들어졌을 때 (자리·그림을 다시 만듦)
 void OverlayReset();
-// 터치 이벤트 처리. active = 화면 컨트롤러가 보이는 중 (아니면 눌림을 만들지 않음). 터치 이벤트였으면 true
-bool OverlayEvent(const SDL_Event &e, bool active, std::vector<OverlayPress> &out);
+// 터치 이벤트 처리. active = 화면 컨트롤러가 보이는 중 (아니면 눌림을 만들지 않음).
+// 화면 컨트롤러의 버튼을 누른 손가락이면 true. 아니면 false 이고, 누름·움직임이면 x·y 에 실제 화면 좌표(점), ok = 좌표를 알아냈는지
+bool OverlayEvent(const SDL_Event &e, bool active, std::vector<OverlayPress> &out, float &x, float &y, bool &ok);
 // 눌려 있던 버튼을 모두 뗀다 (화면 컨트롤러를 감출 때)
 void OverlayReleaseAll(std::vector<OverlayPress> &out);
 // 화면 좌표로 그린다 (런처의 1280x720 논리 크기를 잠시 풀었다가 되돌림). startSelect: +/− 대신 START/SELECT

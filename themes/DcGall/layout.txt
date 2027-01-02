@@ -44,16 +44,16 @@ color = #ffffff
 [categories.gall]
 type = text
 text = 레트로게임기 마이너 갤러리
-rect = 32,92,800,0
-size = 34
+rect = 32,82,900,0
+size = 42
 color = navy
 
 [categories.rank]
 type = text
 text = {category_index} / {category_count}
-rect = 1240,100,0,0
+rect = 1244,92,0,0
 align = right
-size = 20
+size = 30
 color = dim
 
 [categories.line]
@@ -63,45 +63,46 @@ color = navy
 
 [categories.tabs]
 type = text
-text = 전체 갤러리        즐겨찾기        최근 방문
-rect = 36,168,800,0
-size = 20
+text = 갤러리 {category_count}개  ·  입갤 후 [ZL/ZR] : 전체글 / 개념글 / 최근 실행
+rect = 36,162,1000,0
+size = 26
 
 [categories.list]
 style = grid
 scroll_mode = center
-rect = 32,212,1216,440
-columns = 5
+rect = 32,212,1216,444
+columns = 3
 rows = 2
-gap = 14,14
+gap = 16,16
 card = ui/card.png
 selector = ui/selector.png
 selected_scale = 1.0
 image = icon
-padding = 70,14,70,96
+padding = 14,12,232,12
 label = off
 
 [categories.list.short]
 type = text
 text = {short}
-rect = 0,112,0,0
-size = 15
+rect = 176,34,206,0
+size = 23
 color = dim
-align = center
+align = left
 
 [categories.list.name]
 text = {name}
-rect = 0,136,0,0
-size = 21
-align = center
+rect = 176,68,206,0
+size = 32
+align = left
 font = bold
+scroll = on
 
 [categories.list.posts]
 text = 게시글 {games}
-rect = 0,166,0,0
-size = 17
+rect = 176,122,206,0
+size = 27
 color = dim
-align = center
+align = left
 
 [categories.list.selbg]
 type = rect
@@ -111,8 +112,8 @@ state = selected
 z = -1
 
 [categories.hint]
-rect = 640,682,0,0
-size = 20
+rect = 640,677,0,0
+size = 26
 color = #ffffff
 
 [games.background]
@@ -143,8 +144,8 @@ color = #ffffff
 [games.title]
 text = {category} 갤러리
 logo = off
-rect = 28,90,700,0
-size = 32
+rect = 28,82,900,0
+size = 40
 color = navy
 align = left
 
@@ -163,43 +164,158 @@ color = navy
 
 [games.tabbar]
 type = rect
-rect = 28,164,604,46
+rect = 28,158,640,50
 color = #eef0f6
 
-[games.tabs]
+[games.view]
+visible = off
+
+# 보기 탭 (ZL/ZR 로 전환): 고른 탭은 남색 칸 + 흰 글자
+[games.tab_all]
 type = text
-text = 전체글       개념글       최근 실행
-rect = 46,176,560,0
-size = 20
+text = 전체글
+rect = 28,158,112,50
+align = center
+valign = center
+size = 27
 color = navy
+hidden_if = {view=all?1:}
+
+[games.tabsel_all]
+type = rect
+rect = 28,158,112,50
+color = navy
+visible_if = {view=all?1:}
+
+[games.tabon_all]
+type = text
+text = 전체글
+rect = 28,158,112,50
+align = center
+valign = center
+size = 27
+font = bold
+color = #ffffff
+visible_if = {view=all?1:}
+z = 21
+
+[games.tab_fav]
+type = text
+text = 개념글
+rect = 140,158,112,50
+align = center
+valign = center
+size = 27
+color = navy
+hidden_if = {view=fav?1:}
+
+[games.tabsel_fav]
+type = rect
+rect = 140,158,112,50
+color = navy
+visible_if = {view=fav?1:}
+
+[games.tabon_fav]
+type = text
+text = 개념글
+rect = 140,158,112,50
+align = center
+valign = center
+size = 27
+font = bold
+color = #ffffff
+visible_if = {view=fav?1:}
+z = 21
+
+[games.tab_recent]
+type = text
+text = 최근 실행
+rect = 252,158,140,50
+align = center
+valign = center
+size = 27
+color = navy
+hidden_if = {view=recent?1:}
+
+[games.tabsel_recent]
+type = rect
+rect = 252,158,140,50
+color = navy
+visible_if = {view=recent?1:}
+
+[games.tabon_recent]
+type = text
+text = 최근 실행
+rect = 252,158,140,50
+align = center
+valign = center
+size = 27
+font = bold
+color = #ffffff
+visible_if = {view=recent?1:}
+z = 21
+
+[games.tabkey]
+type = text
+text = [ZL/ZR] 보기 전환
+rect = 658,158,0,50
+align = right
+valign = center
+size = 21
+color = navy
+
+# 빈 보기 안내 (기본 안내는 흰 글자라 안 보여 [strings] 에서 끔)
+[games.empty_fav]
+type = text
+text = 개념글이 없습니다
+visible_if = {view=fav?1:}
+rect = 28,400,640,50
+align = center
+valign = center
+size = 28
+color = dim
+hidden_if = count
+z = 20
+
+[games.empty_recent]
+type = text
+text = 최근 실행한 게임이 없습니다
+visible_if = {view=recent?1:}
+rect = 28,400,640,50
+align = center
+valign = center
+size = 28
+color = dim
+hidden_if = count
+z = 20
 
 [games.head]
 type = text
-text = 번호        제목
-rect = 40,218,400,0
-size = 18
+text = 번호     제목
+rect = 40,212,400,0
+size = 22
 color = dim
 
 [games.head2]
 type = text
 text = 조회
-rect = 616,218,0,0
-size = 18
+rect = 656,212,0,0
+size = 22
 color = dim
 align = right
 
 [games.rows]
 type = image
 file = ui/rows.png
-rect = 28,246,604,410
+rect = 28,246,640,404
 fit = stretch
 z = 15
 
 [games.list]
-rect = 28,246,604,410
-rows = 11
-row_height = 37.3
-size = 21
+rect = 28,246,640,404
+rows = 8
+row_height = 50.5
+size = 30
 text_offset = 18
 color = #222222
 selected_color = navy
@@ -208,60 +324,61 @@ label = off
 
 [games.list.num]
 text = {num_desc}
-rect = 6,0,60,37
+rect = 4,0,60,50
 valign = center
 align = center
-size = 17
+size = 24
 color = dim
 
 [games.list.t]
 text = {fav?★ :}{title}
-rect = 76,0,460,37
+rect = 76,0,496,50
 valign = center
-size = 21
+size = 30
 selected_color = navy
 
 [games.list.pc]
 text = {playcount}
-rect = 540,0,52,37
+rect = 576,0,52,50
 valign = center
 align = right
-size = 17
+size = 24
 color = dim
 
 [games.counter]
-rect = 1240,682,0,0
+rect = 1252,677,0,0
 align = right
 color = #ffffff
+size = 26
 
 [games.vline]
 type = rect
-rect = 652,164,2,490
+rect = 684,158,2,494
 color = #e0e0e4
 
 [games.tag]
 type = text
 text = [일반] 게임 정보
-rect = 676,166,560,0
-size = 18
+rect = 704,158,548,0
+size = 24
 color = navy
 
 [games.gt]
 type = text
 text = {title}
-rect = 676,192,570,40
-size = 30
+rect = 704,190,548,50
+size = 38
 scroll = on
 
 [games.meta2]
 type = text
 text = {developer,year,players,genre| | }
-rect = 676,240,570,0
-size = 19
+rect = 704,244,548,0
+size = 25
 color = dim
 
 [games.media]
-rect = 676,272,560,250
+rect = 704,282,548,244
 overlay = off
 
 [games.info]
@@ -271,29 +388,40 @@ visible = off
 visible_if = description
 type = text
 text = {description}
-rect = 676,532,560,90
-size = 19
+rect = 704,532,548,80
+size = 25
 wrap = on
 
 [games.hint]
-rect = 640,682,0,0
-size = 19
+rect = 560,679,0,0
+size = 24
 color = #ffffff
 
 [games.favbtn]
 type = rect
-rect = 860,626,200,34
+rect = 858,616,240,42
 color = #f4f4f6
 
 [games.favtext]
 type = text
 text = {fav?★ 개념글:☆ 개념 보내기}
-rect = 860,626,200,34
+rect = 858,616,240,42
 align = center
 valign = center
-size = 19
+size = 26
 color = #444444
 
 [strings]
 hint.categories = [A] 입갤    [B] 탈갤    [X] 홈브류    [Y] 갤 설정    ▲▼◀▶ 이동
 hint.games = [A] 실행   [B] 갤 목록   [L/R] 갤 이동   [-] 개념 보내기   [X] 홈브류   [Y] 옵션
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =
+
+[strings.en]
+개념글이 없습니다 = No favorites yet
+최근 실행한 게임이 없습니다 = No recently played games yet
+전체글 = All
+개념글 = Favorites
+최근 실행 = Recent
+즐겨찾기한 게임이 없습니다 =
+실행한 게임이 없습니다 =

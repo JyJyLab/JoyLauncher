@@ -198,6 +198,8 @@ void Init() {
         {"battery", "()I"},
         {"openFolderPicker", "()Z"},
         {"folderPickerResult", "()Ljava/lang/String;"},
+        {"openTextPrompt", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"},
+        {"textPromptResult", "()Ljava/lang/String;"},
         {"systemLanguage", "()Ljava/lang/String;"},
         {"decodeImage", "(Ljava/lang/String;I)[I"},
         {"videoStart", "(Ljava/lang/String;ZI)V"},
@@ -375,6 +377,28 @@ bool OpenFolderPicker() {
 bool FolderPickerResult(std::string &out) {
     JNIEnv *env = Env();
     jmethodID m = Method(env, "folderPickerResult", "()Ljava/lang/String;");
+    if (!m) return false;
+    jstring r = (jstring)env->CallStaticObjectMethod(gCls, m);
+    if (Failed(env) || !r) return false;
+    out = Str(env, r);
+    return true;
+}
+
+bool OpenTextPrompt(const std::string &title, const std::string &ok, const std::string &cancel) {
+    JNIEnv *env = Env();
+    jmethodID m = Method(env, "openTextPrompt", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+    if (!m) return false;
+    jstring t = J(env, title), o = J(env, ok), c = J(env, cancel);
+    jboolean r = env->CallStaticBooleanMethod(gCls, m, t, o, c);
+    env->DeleteLocalRef(t);
+    env->DeleteLocalRef(o);
+    env->DeleteLocalRef(c);
+    return !Failed(env) && r;
+}
+
+bool TextPromptResult(std::string &out) {
+    JNIEnv *env = Env();
+    jmethodID m = Method(env, "textPromptResult", "()Ljava/lang/String;");
     if (!m) return false;
     jstring r = (jstring)env->CallStaticObjectMethod(gCls, m);
     if (Failed(env) || !r) return false;

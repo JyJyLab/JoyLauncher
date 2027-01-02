@@ -1,0 +1,3 @@
+name=노안갤러리테마
+name_en=Noan Gallery Theme
+dim=0

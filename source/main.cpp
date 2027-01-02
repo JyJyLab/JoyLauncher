@@ -35,15 +35,22 @@
 #include "ftpserver.h"
 #include "i18n.h"
 #include "layout.h"
+#include "libwatch.h"
 #include "overlay.h"
 #include "pegasus.h"
 #include "platform.h"
+#include "romfiles.h"
+#include "safefile.h"
+#include "savebackup.h"
+#include "textsearch.h"
+#include "touch.h"
 #include "uistyle.h"
 #include "updater.h"
+#include "userdata.h"
 #include "video.h"
 
 static std::string gRoot = "roms";         // 데스크톱 시험판: --root (안드로이드는 저장소에서 롬 폴더를 찾음)
-static std::string gHome = "JoyLauncher";  // 설정·상태·테마 폴더 (안드로이드: <공용 저장소>/JoyLauncher)
+// gHome (설정·상태·테마 폴더, 안드로이드: <공용 저장소>/JoyLauncher) 은 userdata.cpp
 
 // 화면 좌표 크기 (캔버스). 기본 1280x720, 테마의 [theme] canvas 로 바뀜 (정사각 화면용 layout_1x1.txt 는 기본 720x720)
 static int W = 1280, H = 720;
@@ -54,15 +61,18 @@ static const SDL_Color kGrey = {150, 150, 165, 255};
 static const SDL_Color kAccent = {255, 196, 64, 255};
 static const SDL_Color kDark = {20, 20, 26, 255};
 static const SDL_Color kSel = {70, 70, 96, 255};
+static const int kRowH = 42, kRows = 13;
 
 // 옵션 창(Y)의 항목
 enum class MenuAct { Theme, FtpRecv, Video, Refresh, Update, Language, Effects, BgmMenu, SoundCommon, SoundTheme, SoundVideo, SoundOff, BgmVolume, BgmOrder, BgmNext, AppFav, EmuPick, SwapAB, Overlay, RootPick, Exit, EdgeFade, EdgeFadeLevel,
                      CatRom, CatTheme, CatSystem,
-                     CatGame, GameEmu, GameDelete, GameDelRom, GameDelAll };  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창), 이 게임 (A49 실행기 · A50 롬 삭제)
+                     CatGame, GameEmu, GameDelete, GameDelRom, GameDelAll,
+                     Info, Search, Sort, CatBackup, BackupNow, BackupAll, BackupItem };  // Cat* = 옵션 창 맨 위의 분류 (A 로 그 분류 창), 이 게임 (A49 실행기 · A50 롬 삭제)
 struct MenuItem {
     std::string label;
     MenuAct act;
     bool on = false;  // 켜져 있는 상태 (BGM 재생 중 등): 초록색 글자
+    std::string arg;  // BackupItem: 백업 폴더
 };
 // 켜짐 초록색은 메뉴 창 꾸밈(uistyle.cpp MenuStyle::on)
 static std::vector<MenuItem> gMenu;      // 옵션 창 맨 위: 롬 및 앱 설정 · 테마 설정 · 시스템 설정 · 언어 · 업데이트 · 종료
@@ -72,6 +82,10 @@ static std::vector<MenuItem> gSysMenu;   // 시스템 설정: BGM · 소리 설�
 static std::vector<MenuItem> gBgmMenu;  // BGM · 소리 설정 창 (X 버튼, 또는 옵션 창에서)
 static std::vector<MenuItem> gGameMenu;  // 이 게임 (게임 목록에서 Y): 실행기 고르기 · 롬 삭제 (A49·A50)
 static std::vector<MenuItem> gDelMenu;   // 롬 삭제 범위: 롬만 · 롬 + 그림·영상
+static std::vector<MenuItem> gBackupMenu;  // 세이브 백업 · 복원: 지금 백업 둘 · 저장된 백업들 (arg = 백업 폴더)
+static std::vector<BackupInfo> gBackups;   // 저장된 백업 (분류 창을 열 때·작업 뒤에 다시 읽음)
+static int gSort = 0;  // 게임 정렬: 0 이름(목록 순서) / 1 최근 실행 / 2 실행 횟수 / 3 플레이 시간
+static const char *const kSortIds[] = {"name", "recent", "count", "time"};
 // 게임 목록에서 옵션을 연 게임 (A49·A50). file 이 비면 "이 게임" 분류 없음
 struct GameCtx { std::string file, title; };
 static GameCtx gGameCtx;
@@ -86,6 +100,7 @@ static std::string gLanguage = "auto";      // auto: 기기 언어, ko, en
 static Lang gSystemLang = Lang::Ko;         // 기기 언어 (시작할 때 한 번 읽음)
 static bool gSwapAB = false;                // 설정: A·B 의 선택·취소를 서로 바꿈 (swap_ab)
 static std::string gOverlayMode = "auto";   // 설정: 화면 컨트롤러 auto(컨트롤러가 없을 때) / on(항상) / off(끔)
+static bool gTouchUi = false;              // 마지막 입력이 터치 (메뉴의 ◀ ▶ 를 누를 수 있게 보여 줌)
 static bool gPadStartSelect = false;        // 지금 쓰는 컨트롤러가 닌텐도 계열이 아님: [+] [-] 를 START·SELECT 로 표시
 // 설정: 소리 선택 (sound). 넷 중 하나만 난다 — common 공통 BGM(/JoyLauncher/bgm) / theme 테마 BGM(지금 테마 폴더의 bgm)
 // / video 미리보기 영상의 소리 / off 무음
@@ -111,75 +126,6 @@ static float Approach(float cur, float target, float dt, int ms) {
     if (ms <= 0) return target;
     cur += (target - cur) * (1 - expf(-dt / (ms / 3.0f)));
     return fabsf(target - cur) < 0.002f ? target : cur;
-}
-
-// 즐겨찾기: /JoyLauncher/favorites.txt (롬 파일 경로 한 줄씩)
-static std::set<std::string> gFavSet;
-
-// 앱 즐겨찾기: 앱 목록(X)에서 고른 안드로이드 앱 — /JoyLauncher/app_favorites.txt ("패키지/액티비티" 한 줄씩)
-// (스위치판의 홈브루 즐겨찾기 자리. 카테고리의 테마 그림 이름은 그대로 hbfav)
-static std::vector<std::string> gAppFav;
-
-static void SaveAppFav() {
-    std::ofstream o(gHome + "/app_favorites.txt");
-    o << "# Joy Launcher app favorites (package/activity)\n";
-    for (const auto &p : gAppFav) o << p << "\n";
-}
-
-static void LoadAppFav() {
-    gAppFav.clear();
-    std::ifstream in(gHome + "/app_favorites.txt");
-    std::string line;
-    while (std::getline(in, line)) {
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-        if (!line.empty() && line[0] != '#' && std::find(gAppFav.begin(), gAppFav.end(), line) == gAppFav.end())
-            gAppFav.push_back(line);
-    }
-}
-
-static void LoadFavorites() {
-    gFavSet.clear();
-    std::ifstream in(gHome + "/favorites.txt");
-    std::string line;
-    while (std::getline(in, line)) {
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-        if (!line.empty() && line[0] != '#') gFavSet.insert(line);
-    }
-}
-
-static void SaveFavorites() {
-    std::ofstream o(gHome + "/favorites.txt");
-    o << "# Joy Launcher favorites (rom paths)\n";
-    for (const auto &f : gFavSet) o << f << "\n";
-}
-
-// 실행 횟수: /JoyLauncher/playcount.txt (횟수<TAB>마지막 실행 시각(유닉스 초)<TAB>롬 경로) — 테마의 {playcount} {lastplayed}
-static unsigned gViewVersion = 1;  // 즐겨찾기·실행 기록이 바뀔 때 +1 (보기 목록 다시 만들기)
-struct PlayStat { int count = 0; long long last = 0; };
-static std::map<std::string, PlayStat> gPlay;
-static void LoadPlayCounts() {
-    gPlay.clear();
-    std::ifstream in(gHome + "/playcount.txt");
-    std::string line;
-    while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        size_t t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-        if (t2 == std::string::npos) continue;
-        PlayStat &p = gPlay[line.substr(t2 + 1)];
-        p.count = atoi(line.substr(0, t1).c_str());
-        p.last = atoll(line.substr(t1 + 1, t2 - t1 - 1).c_str());
-    }
-}
-static void SavePlayCounts() {
-    std::ofstream o(gHome + "/playcount.txt");
-    for (const auto &kv : gPlay) o << kv.second.count << '\t' << kv.second.last << '\t' << kv.first << "\n";
-}
-static void CountPlay(const std::string &file) {
-    PlayStat &p = gPlay[file];
-    gViewVersion++;
-    p.count++;
-    p.last = (long long)time(nullptr);
-    SavePlayCounts();
 }
 
 static void ApplyLanguage() {
@@ -213,6 +159,27 @@ static std::string LanguageLabel() {
 
 static const char *OverlayLabel() {
     return gOverlayMode == "on" ? T("항상 표시") : gOverlayMode == "off" ? T("끔") : T("자동 (컨트롤러가 없을 때)");
+}
+static std::string SortLabel() {
+    const char *v = gSort == 1 ? T("최근 실행 순") : gSort == 2 ? T("실행 횟수 순") : gSort == 3 ? T("플레이 시간 순") : T("이름 순");
+    return Fmt(T("게임 정렬: %s"), v);
+}
+static std::string PlayTimeLabel(const std::string &file) {
+    auto t = gPlayTime.find(file);
+    auto c = gPlay.find(file);
+    long long min = t == gPlayTime.end() ? 0 : t->second / 60;
+    std::string v = t == gPlayTime.end() ? std::string(T("기록 없음"))
+                    : min < 1 ? std::string(T("1분 미만"))
+                    : min < 60 ? Fmt(T("%d분"), (int)min) : Fmt(T("%d시간 %d분"), (int)(min / 60), (int)(min % 60));
+    return Fmt(T("플레이 시간: %s  ·  실행 %d회"), v.c_str(), c == gPlay.end() ? 0 : c->second.count);
+}
+static std::string BackupLabel(const BackupInfo &b) {
+    std::string when = b.name;  // 2026-12-24_153012 -> 2026-12-24 15:30
+    if (when.size() >= 17 && when[10] == '_') when = when.substr(0, 10) + " " + when.substr(11, 2) + ":" + when.substr(13, 2);
+    std::string v = Fmt(T("%s  ·  파일 %d개  ·  %.1f MB"), when.c_str(), b.files, b.bytes / 1048576.0);
+    if (b.states) v += T("  ·  상태 저장 포함");
+    if (b.autoMade) v += T("  ·  복원 전 자동");
+    return v;
 }
 
 static std::vector<std::string> RootsTxtFolders();
@@ -262,16 +229,24 @@ static void BuildMenu() {
     if (!gGameCtx.file.empty()) {
         std::string v = EmuGameValue(gGameCtx.file);
         gGameMenu.push_back({Fmt(T("이 게임 실행기: %s"), v.empty() ? T("지정 없음 (폴더·기종 설정 따름)") : v.c_str()), MenuAct::GameEmu, !v.empty()});
+        gGameMenu.push_back({PlayTimeLabel(gGameCtx.file), MenuAct::Info});
         gGameMenu.push_back({T("이 게임 롬 삭제…"), MenuAct::GameDelete});
         gDelMenu.push_back({T("롬 파일만 삭제 (짝 파일 포함: bin·트랙·디스크)"), MenuAct::GameDelRom});
         gDelMenu.push_back({T("롬 + 이 게임의 그림·영상 삭제"), MenuAct::GameDelAll});
     }
-    // 맨 위: (이 게임) · 분류 셋 + 언어 · 업데이트 · 종료
+    gBackupMenu.clear();
+    gBackupMenu.push_back({T("지금 백업 (세이브만)"), MenuAct::BackupNow});
+    gBackupMenu.push_back({T("지금 백업 (세이브 + 상태 저장)"), MenuAct::BackupAll});
+    for (const auto &b : gBackups) gBackupMenu.push_back({BackupLabel(b), MenuAct::BackupItem, false, b.dir});
+    // 맨 위: (이 게임) · 검색 · 정렬 · 분류 셋 · 세이브 백업 + 언어 · 업데이트 · 종료
     gMenu.clear();
     if (!gGameCtx.file.empty()) gMenu.push_back({Fmt(T("이 게임: %s"), gGameCtx.title.c_str()), MenuAct::CatGame});
+    gMenu.push_back({T("게임 이름 검색"), MenuAct::Search});
+    gMenu.push_back({SortLabel(), MenuAct::Sort, gSort != 0});
     gMenu.push_back({T("롬 및 앱 설정  (새로 고침 · 롬 폴더 · 앱 즐겨찾기 · 에뮬레이터)"), MenuAct::CatRom});
     gMenu.push_back({Fmt(T("테마 설정  (현재: %s)"), theme.c_str()), MenuAct::CatTheme});
     gMenu.push_back({T("시스템 설정  (BGM · 소리 · A·B 버튼 · 화면 컨트롤러)"), MenuAct::CatSystem});
+    gMenu.push_back({T("세이브 백업 · 복원"), MenuAct::CatBackup});
     gMenu.push_back({LanguageLabel(), MenuAct::Language});
     if (UpdaterEnabled())
         gMenu.push_back({gUpdateFound ? Fmt(T("새 버전 v%s 받기 (현재 v%s)"), gUpdate.version.c_str(), CurrentVersion())
@@ -279,15 +254,15 @@ static void BuildMenu() {
                          MenuAct::Update});
     gMenu.push_back({T("종료"), MenuAct::Exit});
 }
-// 옵션 창의 단계: 0 = 맨 위, 1 = 롬 및 앱 설정, 2 = 테마 설정, 3 = 시스템 설정, 4 = 이 게임, 5 = 롬 삭제 범위
+// 옵션 창의 단계: 0 = 맨 위, 1 = 롬 및 앱 설정, 2 = 테마 설정, 3 = 시스템 설정, 4 = 이 게임, 5 = 롬 삭제 범위, 6 = 세이브 백업
 static std::vector<MenuItem> &OptItems(int cat) {
-    return cat == 1 ? gRomMenu : cat == 2 ? gThemeMenu : cat == 3 ? gSysMenu : cat == 4 ? gGameMenu : cat == 5 ? gDelMenu : gMenu;
+    return cat == 1 ? gRomMenu : cat == 2 ? gThemeMenu : cat == 3 ? gSysMenu : cat == 4 ? gGameMenu : cat == 5 ? gDelMenu : cat == 6 ? gBackupMenu : gMenu;
 }
 static const char *OptTitle(int cat) {
-    return cat == 1 ? T("롬 및 앱 설정") : cat == 2 ? T("테마 설정") : cat == 3 ? T("시스템 설정") : cat == 4 ? T("이 게임") : cat == 5 ? T("롬 삭제") : T("옵션");
+    return cat == 1 ? T("롬 및 앱 설정") : cat == 2 ? T("테마 설정") : cat == 3 ? T("시스템 설정") : cat == 4 ? T("이 게임") : cat == 5 ? T("롬 삭제") : cat == 6 ? T("세이브 백업 · 복원") : T("옵션");
 }
 static int OptCatOf(MenuAct m) {
-    return m == MenuAct::CatRom ? 1 : m == MenuAct::CatTheme ? 2 : m == MenuAct::CatSystem ? 3 : m == MenuAct::CatGame ? 4 : m == MenuAct::GameDelete ? 5 : 0;
+    return m == MenuAct::CatRom ? 1 : m == MenuAct::CatTheme ? 2 : m == MenuAct::CatSystem ? 3 : m == MenuAct::CatGame ? 4 : m == MenuAct::GameDelete ? 5 : m == MenuAct::CatBackup ? 6 : 0;
 }
 static int OptParent(int cat) { return cat == 5 ? 4 : 0; }  // 분류 창에서 B 로 돌아갈 단계
 
@@ -754,6 +729,7 @@ static const ThemePack kPacks[] = {
     {"ArchivePlay", "아카이브플레이테마", "Archive Play Theme", "아카이브 플레이", "Archive / Play"},
     {"SwitchInSwitch", "스위치속스위치테마", "Switch in Switch Theme", "", ""},
     {"SwitchInSwitchDark", "스위치속스위치테마 - 다크", "Switch in Switch Theme - Dark", "", ""},
+    {"NoanGallery", "노안갤러리테마", "Noan Gallery Theme", "노안 갤러리", "NOAN GALLERY"},
 };
 static const int kPackCount = (int)(sizeof(kPacks) / sizeof(kPacks[0]));
 
@@ -804,11 +780,16 @@ static std::string ThemeTitle(const std::string &folder) {
     return folder;
 }
 
+// motion 그림의 지금 상태 (요소 이름별, 테마를 바꾸면 비움)
+struct ImgMotion { std::string cur; float p = 1; Uint32 last = 0; bool init = false; };
+static std::map<std::string, ImgMotion> gImgMotion;
+
 static void LoadTheme(const std::string &nameArg) {
     // 값으로 복사: LoadTheme(gThemeName) (화면 회전·크기 변경 때) 에서 아래 gThemeName.clear() 가 이름까지 지우던 문제
     const std::string name = nameArg;
     SetStringOverrides(nullptr, nullptr);  // gTheme 를 바꾸기 전에 (문구 표가 사라짐)
     gTheme = Theme();
+    gImgMotion.clear();
     gThemeSerial++;
     gThemeName.clear();
     gTheme.fitKey = LayoutFitKey(gOutAspect);
@@ -840,9 +821,10 @@ static void LoadTheme(const std::string &nameArg) {
         if (gTheme.layout.problems.empty()) {
             remove(ep.c_str());
         } else {
-            std::ofstream eo(ep, std::ios::binary);
+            std::ostringstream eo;
             eo << gTheme.layoutFile << " problems (line: what)\r\n";
             for (const auto &pr : gTheme.layout.problems) eo << pr << "\r\n";
+            SafeWrite(ep, eo.str());
         }
     }
     for (const char *d : {"backgrounds", "Background_image1", "Resource/Background_image1"}) IndexImages(base + "/" + d, gTheme.bg);
@@ -969,7 +951,7 @@ static std::string ThemeFind(const std::map<std::string, std::string> &m, const 
 
 static void SaveSettings() {
     mkdir(gHome.c_str(), 0777);
-    std::ofstream o(gHome + "/settings.txt");
+    std::ostringstream o;
     o << "theme=" << gThemeName << "\n";
     o << T("# 미리보기 영상: on = 고른 게임에 영상이 있으면 화면 사진 자리에서 재생, off = 끔") << "\n";
     o << "video=" << (gVideoOn ? "on" : "off") << "\n";
@@ -991,6 +973,9 @@ static void SaveSettings() {
     o << "swap_ab=" << (gSwapAB ? "on" : "off") << "\n";
     o << T("# 화면 컨트롤러(터치): auto = 컨트롤러가 없을 때, on = 항상, off = 끔") << "\n";
     o << "overlay=" << gOverlayMode << "\n";
+    o << T("# 게임 정렬: name = 이름 순, recent = 최근 실행 순, count = 실행 횟수 순, time = 플레이 시간 순") << "\n";
+    o << "sort=" << kSortIds[gSort] << "\n";
+    SafeWrite(gHome + "/settings.txt", o.str());
 }
 
 static void LoadSettings() {
@@ -1023,6 +1008,11 @@ static void LoadSettings() {
             std::string v = line.substr(8);
             gOverlayMode = v == "on" || v == "off" ? v : "auto";
         }
+        if (line.rfind("sort=", 0) == 0) {
+            gSort = 0;
+            for (int i = 1; i < 4; i++)
+                if (line.substr(5) == kSortIds[i]) gSort = i;
+        }
     }
     // 예전 설정을 소리 선택으로: BGM 을 켜 두었으면 공통 BGM, 영상 소리를 꺼 두었으면 무음
     if (!haveSound && (oldBgm >= 0 || oldVideoSound >= 0)) gSound = oldBgm == 1 ? "common" : oldVideoSound == 0 ? "off" : "video";
@@ -1052,8 +1042,7 @@ static void WriteGuide(const std::string &dir, const char *text) {
             if (nl == std::string::npos || cur.compare(0, nl + 1, want, 0, nl + 1) != 0) return;
         }
     }
-    std::ofstream o(p, std::ios::binary);
-    o << text;
+    SafeWrite(p, text);
 }
 
 // 안드로이드 갤러리가 테마 그림을 사진으로 모으지 않게: themes/ 와 각 테마 폴더에 빈 .nomedia
@@ -1181,6 +1170,7 @@ struct App {
     std::vector<RootItem> rootItems;
     int rootSel = 0;
     std::string rootSummary;     // 롬 폴더 설정 창 머리말: 지금 쓰는 폴더 수
+    bool textAsking = false;     // 글 입력 창(게임 이름 검색)이 열려 있음 — 결과를 기다림
     bool folderPicking = false;  // 안드로이드 파일 관리자(폴더 선택)가 열려 있음 — 결과를 기다림
     bool pickAutoOff = false;    // 처음 실행 때 직접 고르는 중: 고르면 자동 찾기를 끔 (roots.txt auto=off)
     bool updLink = false;        // 업데이트 창: 새 버전 알림 + 릴리스 페이지 주소 (A = 브라우저로 열기)
@@ -1203,9 +1193,17 @@ struct App {
     SDL_Color messageColor = {120, 40, 40, 240};
     // 보기 탭 (게임 화면, ZL/ZR): 0 전체 / 1 즐겨찾기 / 2 최근 실행
     int view = 0, viewFor = -1;
+    Uint32 viewTipUntil = 0;  // ZL/ZR 로 보기를 바꾼 직후 안내 창을 보여 줄 끝 시각
     Collection viewCol;
     unsigned viewSig = 0;
+    // 세이브 백업: 고른 백업에 할 일을 묻는 창 (0 없음 / 1 복원·지우기 고르기 / 2 지우기 확인)
+    int backupAsk = 0;
+    BackupInfo backupSel;
+    // 검색을 시작한 자리 (검색 결과에서 B 로 나가면 돌아갈 곳)
+    struct { std::string colKey, catKey, file; Mode mode = Mode::Categories; int view = 0; } searchBack;
 };
+static const char *const kSearchCat = "joysearch";  // 검색 결과 임시 카테고리의 shortName. 언제나 cols 의 맨 끝, 저장하지 않음
+static bool InSearch(const App &a) { return !a.cols.empty() && a.cols.back().virt && a.cols.back().shortName == kSearchCat; }
 
 // 게임 화면이 보는 목록: 보기가 "전체"면 카테고리 그대로, 아니면 걸러 만든 목록
 static const Collection &CurCol(App &a) {
@@ -1213,8 +1211,9 @@ static const Collection &CurCol(App &a) {
     if (a.cols.empty()) return empty;
     if (a.viewFor != a.col) { a.view = 0; a.viewFor = a.col; }
     const Collection &src = a.cols[a.col];
-    if (a.view == 0) return src;
-    unsigned sig = gViewVersion * 131u + (unsigned)a.col * 7u + (unsigned)a.view + (unsigned)src.games.size() * 1009u;
+    int sort = a.view == 2 || src.shortName == "hbfav" ? 0 : gSort;  // 최근 실행 보기·앱 즐겨찾기는 정한 순서 그대로
+    if (a.view == 0 && sort == 0) return src;
+    unsigned sig = (gViewVersion * 131u + (unsigned)a.col * 7u + (unsigned)a.view + (unsigned)src.games.size() * 1009u) * 4u + (unsigned)sort;
     if (a.viewSig != sig || a.viewCol.name != src.name) {
         Collection &v = a.viewCol;
         v.name = src.name;
@@ -1224,7 +1223,9 @@ static const Collection &CurCol(App &a) {
         v.custom = src.custom;
         v.folders = src.folders;
         v.games.clear();
-        if (a.view == 1) {
+        if (a.view == 0) {
+            v.games = src.games;
+        } else if (a.view == 1) {
             for (const auto &g : src.games)
                 if (gFavSet.count(g.file) || src.shortName == "hbfav" || (src.virt && src.shortName == "favorites")) v.games.push_back(g);
         } else {
@@ -1236,11 +1237,31 @@ static const Collection &CurCol(App &a) {
             std::stable_sort(played.begin(), played.end(), [](const std::pair<long long, const Game *> &x, const std::pair<long long, const Game *> &y) { return x.first > y.first; });
             for (const auto &p : played) v.games.push_back(*p.second);
         }
+        if (sort) {  // 기록이 큰 것부터, 같으면(기록 없음 포함) 원래 순서
+            std::vector<std::pair<long long, size_t>> order;
+            for (size_t i = 0; i < v.games.size(); i++) {
+                long long k = 0;
+                if (sort == 3) {
+                    auto it = gPlayTime.find(v.games[i].file);
+                    if (it != gPlayTime.end()) k = it->second;
+                } else {
+                    auto it = gPlay.find(v.games[i].file);
+                    if (it != gPlay.end()) k = sort == 1 ? it->second.last : it->second.count;
+                }
+                order.push_back({k, i});
+            }
+            std::stable_sort(order.begin(), order.end(), [](const std::pair<long long, size_t> &x, const std::pair<long long, size_t> &y) { return x.first > y.first; });
+            std::vector<Game> sorted;
+            sorted.reserve(order.size());
+            for (const auto &o : order) sorted.push_back(std::move(v.games[o.second]));
+            v.games.swap(sorted);
+        }
         a.viewSig = sig;
     }
     return a.viewCol;
 }
 static const char *ViewName(int v) { return v == 1 ? T("★ 즐겨찾기") : v == 2 ? T("최근 실행") : ""; }
+static const char *ViewLabel(int v) { return v == 0 ? T("전체") : ViewName(v); }  // 전체도 이름이 있음
 
 // ---------------------------------------------------------------- 나만의 카테고리 (/JoyLauncher/categories.txt)
 //   [이름]                    화면에 보일 카테고리 이름
@@ -1637,6 +1658,49 @@ static SDL_Texture *ButtonTexture(App &a, const std::string &label, int lh, SDL_
     return t;
 }
 // 버튼 그림이 섞인 한 줄. 다 들어가지 않으면 false (보통 글자로 그림)
+// ---- 터치: 도움말의 버튼("[A] 실행")을 손가락으로 눌러도 되게 자리를 적어 둔다. 게임 이름 등에 든 "[B]" 는 버튼이 아니므로
+// 도움말을 그릴 때(HintScope)만
+static bool gTouchHint = false;
+struct HintScope {
+    bool old;
+    explicit HintScope(bool on = true) : old(gTouchHint) { gTouchHint = on; }
+    ~HintScope() { gTouchHint = old; }
+};
+// 버튼 이름 → 런처 버튼 번호. 글자는 PadHint 를 거쳐 A·B 바꾸기가 반영된 것이므로 뜻(선택·취소)으로 되돌림
+static int ButtonOfLabel(const std::string &l) {
+    static const std::pair<const char *, int> k[] = {{"A", 0}, {"B", 1}, {"X", 2}, {"Y", 3}, {"L", 6}, {"R", 7}, {"ZL", 8}, {"ZR", 9},
+                                                     {"+", 10}, {"START", 10}, {"-", 11}, {"−", 11}, {"SELECT", 11}};
+    for (const auto &p : k)
+        if (l == p.first) return gSwapAB && p.second < 2 ? 1 - p.second : p.second;
+    return -1;
+}
+// 버튼 뒤의 설명 글 중 그 버튼에 딸린 부분: 공백이 둘 이상 이어지는 곳(다음 묶음) 전까지
+static std::string HintWord(const std::string &t) {
+    size_t i = t.find_first_not_of(' ');
+    if (i == std::string::npos) return "";
+    size_t e = t.find("  ", i);
+    return t.substr(0, e);
+}
+static int TextW(TTF_Font *f, const std::string &t) {
+    int w = 0;
+    if (!t.empty()) TTF_SizeUTF8(f, t.c_str(), &w, nullptr);
+    return FromPx(w);
+}
+// 버튼 그림을 쓰지 않는 글: 글자 폭으로 자리를 잼. x0 = 글의 왼쪽 끝, [lo, hi) = 보이는 범위
+static void HintZones(TTF_Font *f, const std::string &s, int x0, int y, int lo, int hi) {
+    for (size_t i = 0; i < s.size();) {
+        size_t e = s[i] == '[' ? s.find(']', i) : std::string::npos;
+        if (e == std::string::npos || e - i > 8) { i++; continue; }
+        int b = ButtonOfLabel(s.substr(i + 1, e - i - 1));
+        if (b >= 0) {
+            size_t next = s.find('[', e);
+            std::string word = HintWord(s.substr(e + 1, next == std::string::npos ? std::string::npos : next - e - 1));
+            int l = std::max(lo, x0 + TextW(f, s.substr(0, i))), r = std::min(hi, x0 + TextW(f, s.substr(0, e + 1) + word));
+            TouchAddButton(b, {l, y, r - l, FontH(f)});
+        }
+        i = e + 1;
+    }
+}
 static bool DrawTextButtons(App &a, TTF_Font *f, const std::string &s, int x, int y, SDL_Color c, int maxW, int align) {
     std::vector<HintPart> parts;
     if (!SplitButtons(s, parts)) return false;
@@ -1644,7 +1708,7 @@ static bool DrawTextButtons(App &a, TTF_Font *f, const std::string &s, int x, in
     int bh = std::max(12, asc * 100 / 100);             // 버튼 높이 ≈ 글자 윗선~바닥선
     int by = y + asc - bh + std::max(1, bh / 10);       // 글자 바닥선보다 조금 아래까지
     int gap = std::max(2, bh / 4);
-    struct Piece { SDL_Texture *t; int w, h; bool button; };
+    struct Piece { SDL_Texture *t; int w, h; bool button; std::string text; };
     std::vector<Piece> ps;
     int total = 0;
     for (size_t i = 0; i < parts.size(); i++) {
@@ -1663,7 +1727,7 @@ static bool DrawTextButtons(App &a, TTF_Font *f, const std::string &s, int x, in
         w = FromPx(w);
         h = FromPx(h);
         if (!ps.empty()) total += parts[i].button && ps.back().button ? gap / 2 : gap;
-        ps.push_back({t, w, h, parts[i].button});
+        ps.push_back({t, w, h, parts[i].button, parts[i].text});
         total += w;
     }
     if (maxW > 0 && total > maxW) return false;
@@ -1674,6 +1738,11 @@ static bool DrawTextButtons(App &a, TTF_Font *f, const std::string &s, int x, in
         AlphaMod(ps[i].t, true);
         CopyPx(a.r, ps[i].t, nullptr, cx, ps[i].button ? by : y);
         AlphaMod(ps[i].t, false);
+        if (gTouchHint && ps[i].button) {
+            int w = ps[i].w;
+            if (i + 1 < ps.size() && !ps[i + 1].button) w += gap + std::min(ps[i + 1].w, TextW(f, HintWord(ps[i + 1].text)));
+            TouchAddButton(ButtonOfLabel(ps[i].text), {cx, y, w, fh});
+        }
         cx += ps[i].w;
     }
     TrackBox({dx, y, total, fh});
@@ -1725,11 +1794,19 @@ static void DrawText(App &a, TTF_Font *f, const std::string &s, int x, int y, SD
     CopyPx(a.r, t, &src, dx, y);
     AlphaMod(t, false);
     TrackBox({dx, y, boxW, drawH});
+    if (gTouchHint && wrap == 0 && s.find('[') != std::string::npos) HintZones(f, s, dx - FromPx(src.x), y, dx, dx + boxW);
     if (ell) {
         AlphaMod(ell, true);
         CopyPx(a.r, ell, nullptr, dx + drawW, y);
         AlphaMod(ell, false);
     }
+}
+
+// 누를 수 있는 도움말 줄
+static void DrawHint(App &a, TTF_Font *f, const std::string &s, int x, int y, SDL_Color c, int maxW = 0, int align = 0, int wrap = 0, int clipH = 0,
+                     int scroll = 0) {
+    HintScope on;
+    DrawText(a, f, s, x, y, c, maxW, align, wrap, clipH, scroll);
 }
 
 // 스크롤 속도 (px/초): 목록·제목은 천천히, 알림 상자는 조금 빠르게 (긴 오류도 끝까지 읽을 수 있게)
@@ -1816,12 +1893,34 @@ static void DrawRound(App &a, int x, int y, int w, int h, int r, int bw, SDL_Col
 
 // 메뉴 창: 화면을 어둡게 덮고 판. panelA: 테마 없음일 때 판 불투명도를 따로 (-1 = 꾸밈 그대로)
 static void MenuPanel(App &a, const MenuStyle &m, int x, int y, int w, int h, int dimA = 120, int panelA = -1) {
+    TouchLayer({x, y, w, h});
     if (dimA > 0) Fill(a, 0, 0, W, H, {0, 0, 0, (Uint8)dimA});
     SDL_Color p = m.panel;
     if (panelA >= 0 && !m.themed) p.a = (Uint8)panelA;
     DrawRound(a, x, y, w, h, m.radius, m.borderW, p, m.border);
 }
 static void MenuSel(App &a, const MenuStyle &m, int x, int y, int w, int h) { DrawRound(a, x, y, w, h, m.selRadius, 0, m.sel, m.sel); }
+// 메뉴 창 목록을 터치로: 줄 하나 (y = 글자 줄의 by + 66 + …), 목록 전체
+static void MenuTouchRow(int idx, int bx, int y, int bw) { TouchAddItem(idx, {bx + 16, y - 4, bw - 32, kRowH}); }
+// 창 목록의 맨 윗줄: 고른 줄이 가운데. 터치로 넘긴 뒤에는 그 자리 그대로 (고른 줄이 보이는 동안)
+static int MenuTop(const char *key, int sel, int rows, int n) {
+    float c = 0;
+    if (TouchScrolling(key, c) || TouchHeld(key, c)) {
+        int t = std::max(0, std::min((int)lroundf(c) - rows / 2, n - rows));
+        if (sel >= t && sel < t + rows) return t;
+    }
+    return std::max(0, std::min(sel - rows / 2, n - rows));
+}
+static void MenuTouchList(const char *key, int *sel, int rows, int top, int n, int tap) {
+    TouchList l;
+    l.key = key;
+    l.linePx = (float)kRowH;
+    l.n = n;
+    l.center = top + rows / 2;
+    l.sel = sel;
+    l.tap = tap;
+    TouchSetList(l);
+}
 // 뜻이 있는 색의 상자 (오류 빨강·완료 초록·삭제 확인): 색은 그대로, 둥근 모서리 + 테마면 밝은 같은 색 테두리
 static void NoticeBox(App &a, const MenuStyle &m, int x, int y, int w, int h, SDL_Color c) {
     SDL_Color b = {(Uint8)std::min(255, c.r + 80), (Uint8)std::min(255, c.g + 80), (Uint8)std::min(255, c.b + 80), 255};
@@ -1854,7 +1953,6 @@ static SDL_Rect DrawImage(App &a, SDL_Texture *t, int x, int y, int w, int h, fl
     return d;
 }
 
-static const int kRowH = 42, kRows = 13;
 
 // 화면 가득 채우기 (비율 유지, 넘치는 부분은 잘라냄)
 static void DrawCover(App &a, SDL_Texture *t) {
@@ -2402,6 +2500,14 @@ static bool PlaceValue(App &a, const std::string &k, const DrawCtx &c, std::stri
             if (v.empty()) v = c.col->shortName.empty() && !c.col->folders.empty() ? c.col->folders[0] : c.col->shortName;
         }
     }
+    else if (k == "maker" || k == "system_year" || k == "system_full") {  // 기종 정보 (v2.0.1, 모르면 빈 값)
+        if (c.col) {
+            const EsdeInfo *in = nullptr;
+            for (const std::string &n : {c.col->name, c.col->shortName, c.col->folders.empty() ? std::string() : c.col->folders[0]})
+                if (!in) in = EsdeSystemInfo(EsdeSystemName(LowerAscii(n)));
+            if (in) v = k == "system_year" ? in->year : k == "system_full" ? in->full : CurrentLang() == Lang::En ? in->makerEn : in->makerKo;
+        }
+    }
     else if (k == "num") v = std::to_string(c.item ? c.itemIdx + 1 : c.index);
     else if (k == "num_desc") v = std::to_string(c.item ? c.itemCount - c.itemIdx : c.count - c.index + 1);
     else if (k == "selected") v = c.item ? (c.itemSel ? "1" : "") : "1";
@@ -2422,6 +2528,7 @@ static bool PlaceValue(App &a, const std::string &k, const DrawCtx &c, std::stri
     else if (k == "screen") v = c.games ? "games" : "categories";
     else if (k == "view") v = a.view == 1 ? "fav" : a.view == 2 ? "recent" : "all";
     else if (k == "view_name") v = c.games ? ViewName(a.view) : "";
+    else if (k == "view_label") v = c.games ? ViewLabel(a.view) : "";
     else if (k == "view_count") v = c.games && c.col ? std::to_string(c.col->games.size()) : "";
     else return false;
     return true;
@@ -2482,6 +2589,32 @@ static bool ElemShown(App &a, const Elem &e, const DrawCtx &c) {
     return true;
 }
 
+// 그림이 바뀔 때 화면 밖으로 숨었다 나오는 움직임 (motion, v2.0.1). 두 화면에 같은 이름의 요소가 있으면 상태를 같이 씀.
+// path 를 지금 보일 그림으로 바꾸고, 숨은 정도(0 제자리 ~ 1 화면 밖)를 돌려줌
+static float MotionStep(App &a, const Elem &e, std::string &path) {
+    ImgMotion &m = gImgMotion[e.name];
+    Uint32 now = SDL_GetTicks();
+    float dt = std::min((float)(now - m.last), 50.0f);
+    m.last = now;
+    if (!AnimOn() || e.motionMs <= 0) {
+        m.cur = path;
+        m.p = 0;
+        m.init = true;
+        return 0;
+    }
+    if (!m.init) { m.cur = path; m.init = true; }
+    if (m.cur.empty() && !path.empty()) { m.cur = path; m.p = 1; }  // 그림 없던 자리: 나갈 것이 없으니 바로 들어옴
+    float d = dt / e.motionMs;
+    if (m.cur != path) {
+        m.p = std::min(1.0f, m.p + d);
+        if (m.p >= 1 && now - a.selChanged >= 120) m.cur = path;  // 빠르게 넘기는 동안은 숨어 있다가 멈춘 기종만 나옴
+    } else {
+        m.p = std::max(0.0f, m.p - d);
+    }
+    path = m.cur;
+    return m.p * m.p;  // 나갈 때 점점 빠르게, 나올 때 점점 느리게
+}
+
 static void DrawElemImage(App &a, const Elem &e, const DrawCtx &c) {
     if (e.source == "background") {
         // 카테고리(플랫폼)별 배경. 그 카테고리 배경이 없으면 fallback 그림, 그것도 없으면 배경 없이
@@ -2533,6 +2666,16 @@ static void DrawElemImage(App &a, const Elem &e, const DrawCtx &c) {
     SDL_Texture *vid = e.source == "screenshot" ? GameVideo(a, c.game, vk, videoFirst) : nullptr;
     (void)videoFirst;  // 영상을 읽는 동안은 사진(없으면 fallback 그림), 영상이 나오면 겹치며 바뀜
     if (path.empty()) { path = ThemeFile(e.fallback); gameImg = false; }
+    // motion: 그림이 바뀔 때 화면 밖으로 숨었다 나옴 (게임 그림·영상은 대상 아님)
+    int ox = 0, oy = 0;
+    if (e.motion && !c.item && !gameImg && !vid && e.w > 0 && e.h > 0) {
+        float k = MotionStep(a, e, path);
+        if (e.motion == 1) ox = -(int)lroundf(k * (e.x + e.w));
+        else if (e.motion == 2) ox = (int)lroundf(k * (W - e.x));
+        else if (e.motion == 3) oy = -(int)lroundf(k * (e.y + e.h));
+        else oy = (int)lroundf(k * (H - e.y));
+        if (k >= 1) return;
+    }
     if (path.empty() && !vid) return;
     SDL_Texture *t = nullptr;
     if (vid && vk >= 1.0f) {
@@ -2556,14 +2699,23 @@ static void DrawElemImage(App &a, const Elem &e, const DrawCtx &c) {
             SDL_Color tc = LC(e.tint);
             SDL_SetTextureColorMod(x, tc.r, tc.g, tc.b);
         }
-        DrawFit(a, x, e.x, e.y, e.w, e.h, e.fit, e.align, e.valign);
+        DrawFit(a, x, e.x + ox, e.y + oy, e.w, e.h, e.fit, e.align, e.valign);
         if (al < 255) SDL_SetTextureAlphaMod(x, 255);
         if (e.hasTint) SDL_SetTextureColorMod(x, 255, 255, 255);
     };
     // 겹쳐 바뀔 때 아래 사진은 불투명 그대로 (둘 다 반투명이면 테마 배경색이 비쳐 영상이 뿌옇게 보임)
     if (t) put(t, 1.0f);
     if (vid) put(vid, vk);
-    if (e.dim > 0) Fill(a, e.x, e.y, e.w, e.h, {0, 0, 0, (Uint8)e.dim});
+    if (e.dim > 0) Fill(a, e.x + ox, e.y + oy, e.w, e.h, {0, 0, 0, (Uint8)e.dim});
+}
+
+// 테마의 글이 누를 수 있는 도움말인지: {hint}, 또는 버튼 이름이 적혀 있고 게임·카테고리 이름이 끼어들지 않는 글
+static bool ThemeHint(const std::string &t) {
+    if (t.find("{hint}") != std::string::npos) return true;
+    if (t.find('[') == std::string::npos) return false;
+    for (const char *k : {"title", "{name", "{desc", "{category", "{developer", "{file", "{short", "{system", "{genre"})
+        if (t.find(k) != std::string::npos) return false;
+    return true;
 }
 
 static void DrawElemText(App &a, const Elem &e, const DrawCtx &c) {
@@ -2576,6 +2728,8 @@ static void DrawElemText(App &a, const Elem &e, const DrawCtx &c) {
     const char *ov = StringOverride(e.text.c_str());
     std::string s = Expand(a, PadHint(FixX(ov ? std::string(ov) : e.text)), c);  // X 이름은 테마 글에서만 (게임 이름 등 자리표 값은 그대로)
     if (s.empty()) return;
+    // 터치: 테마 글에 적힌 버튼("[A]")과 {hint} 는 누를 수 있게. 자리표로 들어온 게임 이름 등은 아님
+    HintScope touch(!c.item && ThemeHint(e.text));
     TTF_Font *f = FontFor(e.bold, e.size, s);
     if (!f) return;
     SDL_Color col = c.item && c.itemSel && e.hasSelColor ? LC(e.selColor) : LC(e.color);
@@ -2707,7 +2861,8 @@ static int AnimMs(const Elem &e) {
     return e.animMs >= 0 ? e.animMs : gTheme.layout.animMs;
 }
 // id: 목록이 바뀌면(다른 카테고리·보기) 움직임 없이 새로 시작
-static ListAnim &AnimFor(const std::string &key, int id, int sel, float target, int ms, int ease = 0) {
+// hard: 손가락으로 넘기는 중 — 부드럽게 따라가지 않고 그 자리에 바로
+static ListAnim &AnimFor(const std::string &key, int id, int sel, float target, int ms, int ease = 0, bool hard = false) {
     ListAnim &st = gListAnim[key];
     Uint32 now = SDL_GetTicks();
     if (!st.init || st.id != id) {
@@ -2728,7 +2883,11 @@ static ListAnim &AnimFor(const std::string &key, int id, int sel, float target, 
     }
     float dt = (float)(now - st.last);
     st.last = now;
-    if (ease == 1) {
+    if (hard) {
+        st.pos = target;
+        st.vPos = 0;
+        st.selPos = Approach(st.selPos, (float)sel, dt, ms);
+    } else if (ease == 1) {
         st.pos = SpringStep(st.pos, st.vPos, target, dt, ms);
         st.selPos = SpringStep(st.selPos, st.vSel, (float)sel, dt, ms);
     } else {
@@ -2757,10 +2916,42 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
     std::string akey = (c.games ? "g." : "c.") + e.name;
     int listId = c.games ? a.col * 4 + a.view : -1;
     auto starred = [&](int idx) {
-        return c.games && ((!c.col->virt && gFavSet.count(c.col->games[idx].file)) || c.col->shortName == "hbfav");
+        return c.games && (((!c.col->virt || c.col->shortName == kSearchCat) && gFavSet.count(c.col->games[idx].file)) || c.col->shortName == "hbfav");
+    };
+    // 터치: 손가락으로 넘기는 중이면 tpos = 화면 가운데에 올 줄 (소수). 목록 하나(첫 목록)만 넘길 수 있음
+    HintScope noHint(false);
+    std::string tkey = akey + "#" + std::to_string(listId) + "#" + std::to_string(n);
+    float tpos = 0;
+    bool touching = TouchScrolling(tkey, tpos);
+    // 손을 뗀 뒤: 고른 줄이 보이는 동안 넘긴 자리 그대로. want = 원래 맨 윗줄, lines·vis = 전체·보이는 줄 수
+    auto heldTop = [&](int want, int selLine, int lines, int vis) {
+        float h = 0;
+        if (!TouchHeld(tkey, h)) return (float)want;
+        int t = std::max(0, std::min((int)lroundf(h) - vis / 2, lines - vis));
+        return selLine >= t && selLine < t + vis ? (float)t : (float)want;
+    };
+    auto touchList = [&](bool horizontal, float linePx, int perLine, float center, int cursorRows = 0) {
+        TouchList l;
+        l.key = tkey;
+        l.horizontal = horizontal;
+        l.linePx = linePx;
+        l.perLine = perLine;
+        l.n = n;
+        l.center = center;
+        l.sel = c.games ? &a.sel : &a.catSel;
+        l.cursorRows = cursorRows;
+        l.main = true;
+        TouchSetList(l);
+    };
+    SDL_Rect touchClip = {0, 0, W, H};  // 누를 수 있는 범위 (목록 자리 밖으로 잘린 칸은 빼려고)
+    auto touchItem = [&](int idx, SDL_Rect rc) {
+        SDL_Rect k;
+        if (SDL_IntersectRect(&rc, &touchClip, &k)) TouchAddItem(idx, k);
     };
     if (e.style == 0) {
-        ListAnim &st = AnimFor(akey, listId, sel, (float)top, ms, EaseOf(e));
+        float ltop = touching ? std::max(0.0f, std::min(tpos - rows / 2, (float)std::max(0, n - rows))) : heldTop(top, sel, n, rows);
+        ListAnim &st = AnimFor(akey, listId, sel, ltop, ms, EaseOf(e), touching);
+        touchList(false, e.rowH, 1, st.pos + rows / 2, c.games ? rows : 0);  // 게임 목록: 선택 막대가 움직임
         float view = st.pos;
         bool frac = fabsf(view - roundf(view)) > 0.001f;
         if (frac) {
@@ -2792,6 +2983,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
                 else Fill(a, e.x, ry, e.w, rh, LC(e.selection));
             }
             SDL_Rect rowRc = {e.x, ry, e.w, rh};
+            touchItem(idx, rowRc);
             if (!e.children.empty()) DrawCellChildren(a, e, c, idx, n, s, rowRc, 1.0f, true);
             if (e.label == 2) {  // label = off: 제목을 그리지 않음 (칸 안 요소로 직접 배치)
                 if (!e.children.empty()) DrawCellChildren(a, e, c, idx, n, s, rowRc, 1.0f, false);
@@ -2845,15 +3037,16 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         cw = e.itemW > 0 ? e.itemW : hz ? (int)(e.h / std::max(1.0f, e.centerScale)) : (int)(e.w / std::max(1.0f, e.centerScale));
         ch = e.itemH > 0 ? e.itemH : hz ? (int)(e.h / std::max(1.0f, e.centerScale)) : std::max(8, cw / 3);
     } else {
-        cw = std::max(1, (e.w - e.gapX * (cols - 1)) / cols);
-        ch = std::max(1, (int)((e.h - e.gapY * (rows - 1 + e.peek)) / (rows + e.peek)));
+        bool fc = e.flow == 1;  // 옆으로 넘기는 격자: peek 은 오른쪽
+        cw = std::max(1, fc ? (int)((e.w - e.gapX * (cols - 1 + e.peek)) / (cols + e.peek)) : (e.w - e.gapX * (cols - 1)) / cols);
+        ch = std::max(1, fc ? (e.h - e.gapY * (rows - 1)) / rows : (int)((e.h - e.gapY * (rows - 1 + e.peek)) / (rows + e.peek)));
     }
     std::string kind = e.image.empty() ? (c.games ? "boxart" : "icon") : e.image;
     float maxSc = carousel ? std::max(1.0f, std::max(e.centerScale, e.sideScale)) : 1.0f;
     int iw = std::max(1, cw - e.pad[0] - e.pad[2]), ih = std::max(1, ch - e.pad[1] - e.pad[3] - (e.label == 1 ? e.labelH : 0));
     int tw = (int)(iw * maxSc), th = (int)(ih * maxSc);  // 읽어 둘 그림 크기 (캐러셀은 가장 크게 보일 때 기준)
     auto cellPath = [&](int idx) -> std::string {
-        if (c.games) return kind == "boxart" ? c.col->games[idx].boxart : kind == "screenshot" ? c.col->games[idx].screenshot : "";
+        if (c.games) return kind == "boxart" ? c.col->games[idx].boxart : kind == "screenshot" ? (c.col->games[idx].screenshot.empty() ? c.col->games[idx].boxart : c.col->games[idx].screenshot) : "";
         const Collection &cc = a.cols[idx];
         if (kind == "icon") return ThemeFind(ThemeFolder(e.folder.empty() ? "icons" : e.folder), &cc, e.folder.empty() ? "icons" : e.folder.c_str());
         if (kind == "logo") return ThemeFind(gTheme.logo, &cc, "logos");
@@ -2870,6 +3063,7 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             int nw = (int)(base.w * sc), nh = (int)(base.h * sc);
             rc = {base.x - (nw - base.w) / 2, base.y - (nh - base.h) / 2, nw, nh};
         }
+        touchItem(idx, rc);
         int oldAlpha = gAlpha;
         gAlpha = gAlpha * alpha / 255;
         auto px = [&](int v) { return (int)(v * sc); };
@@ -2895,9 +3089,9 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         else name = CatName(a.cols[idx]);
         SDL_Rect in = {rc.x + px(e.pad[0]), rc.y + px(e.pad[1]), rc.w - px(e.pad[0] + e.pad[2]), rc.h - px(e.pad[1] + e.pad[3])};
         int lh = e.label == 1 ? px(e.labelH) : 0;
-        SDL_Texture *t = path.empty() ? nullptr : Thumb(a, path, carousel ? tw : iw, carousel ? th : ih, false, false);
+        SDL_Texture *t = path.empty() ? nullptr : Thumb(a, path, carousel ? tw : iw, carousel ? th : ih, e.imageFit == 1, false);
         if (t && in.w > 0 && in.h - lh > 0) {
-            DrawFit(a, t, in.x, in.y, in.w, in.h - lh, 0);
+            DrawFit(a, t, in.x, in.y, in.w, in.h - lh, e.imageFit);
             if (kind == "boxart" || kind == "screenshot") ImageOutline(a, gLastFit);
         }
         if (e.label == 1 || (e.label == 0 && path.empty())) {
@@ -2938,25 +3132,31 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
             static std::map<std::string, std::pair<int, float>> posOf;  // akey -> (listId, 가운데에 오는 칸 위치)
             auto it = posOf.find(akey);
             float sp = (float)spacing, hb = bigW / 2.0f, m = (float)e.edgeMargin;
-            float p = (it == posOf.end() || it->second.first != listId) ? (float)sel : it->second.second;
+            float p = (it == posOf.end() || it->second.first != listId || touching) ? (float)sel : it->second.second;
             float pMin = sel - (R - m - hb - c0) / sp, pMax = sel - (L + m + hb - c0) / sp;  // 선택 칸이 여백 안에 드는 범위
             p = std::max(pMin, std::min(p, pMax));
             float p0 = (c0 - L - m - hb) / sp, pn = (n - 1) - (R - m - hb - c0) / sp;  // 첫 칸 왼쪽 붙임 · 끝 칸 오른쪽 붙임
             p = pn < p0 ? p0 : std::max(p0, std::min(p, pn));
             posOf[akey] = {listId, p};
-            target = p;
+            target = touching ? (pn < p0 ? p0 : std::max(p0, std::min(tpos, pn))) : p;
         } else if (edgeMode) {
             static std::map<std::string, std::pair<int, int>> firstOf;  // akey -> (listId, first)
             auto it = firstOf.find(akey);
             int first = (it == firstOf.end() || it->second.first != listId) ? sel - V / 2 : it->second.second;
+            if (touching) first = sel - V / 2;
             if (sel < first) first = sel;
             if (sel > first + V - 1) first = sel - V + 1;
             first = std::max(0, std::min(first, n - V));
             firstOf[akey] = {listId, first};
             target = first + (V - 1) / 2.0f;
             if (n < V) target = (n - 1) / 2.0f;  // 칸이 모자라면 가운데 정렬
+            else if (touching) target = std::max((V - 1) / 2.0f, std::min(tpos, n - 1 - (V - 1) / 2.0f));
+        } else if (touching) {
+            target = tpos;
         }
-        ListAnim &st = AnimFor(akey, listId, sel, target, ms, EaseOf(e));
+        ListAnim &st = AnimFor(akey, listId, sel, target, ms, EaseOf(e), touching);
+        touchList(hz, (float)spacing, 1, st.pos);
+        if (!(edgeMode && !align)) touchClip = hz ? SDL_Rect{L, 0, R - L, H} : SDL_Rect{0, L, W, R - L};
         float pos = st.pos, half = e.visibleItems / 2.0f;
         if (align) half = ((R - L) / 2.0f + bigW) / spacing;
         float focus = edgeMode ? st.selPos : pos;  // 확대·흐림 기준
@@ -3014,10 +3214,52 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         // 다음·이전 그림 미리 읽기
         for (int k = 1; k <= (int)half + 2 && gLoadBudget > 0; k++)
             for (int idx : {sel + (int)half + k, sel - (int)half - k})
-                if (idx >= 0 && idx < n) Thumb(a, cellPath(idx), tw, th, false, false);
+                if (idx >= 0 && idx < n) Thumb(a, cellPath(idx), tw, th, e.imageFit == 1, false);
         int big = (int)((hz ? ch : cw) * maxSc / 2) + std::max(e.cardGrow, e.selectorGrow);  // 가장 크게 보이는 칸의 반
         int edge = hz ? std::max(e.y + e.h, cy + big) : std::max(e.x + e.w, cx + big);
         ElemScrollbar(a, e, n > 1, !hz, std::min(hz ? e.w : e.h, 320), focus, 1.0f, n, edge);
+        return;
+    }
+    if (e.flow == 1) {  // 세로로 채우고 옆으로 넘기는 격자 (v2.0.1): 양옆에 다음·이전 열이 peek 만큼 보임, 끝에서는 오른쪽 여백 edge_margin
+        float colW = (float)std::max(1, cw + e.gapX);
+        int selCol = sel / rows, lastCol = (std::max(n, 1) - 1) / rows;
+        static std::map<std::string, std::pair<int, float>> posOf;  // akey -> (listId, 맨 왼쪽 열)
+        auto it = posOf.find(akey);
+        float p = (it == posOf.end() || it->second.first != listId) ? selCol - (cols - 1) / 2 : it->second.second;
+        if (touching) p = selCol - (cols - 1) / 2;
+        p = std::max((float)(selCol - cols + 1), std::min(p, (float)selCol));
+        float pn = ((lastCol + 1) * colW - e.gapX + e.edgeMargin - e.w) / colW;
+        if (lastCol < cols) pn = 0;  // 한 화면에 다 들어감
+        p = std::max(0.0f, std::min(p, pn));
+        posOf[akey] = {listId, p};
+        if (touching) p = std::max(0.0f, std::min(tpos - (cols - 1) / 2, pn));
+        ListAnim &st = AnimFor(akey, listId, sel, p, ms, EaseOf(e), touching);
+        touchList(true, colW, rows, st.pos + (cols - 1) / 2);
+        float vc = st.pos, tsel = ms > 0 ? Ease((SDL_GetTicks() - st.at) / (float)ms) : 1.0f;
+        int m = std::max(e.selectorGrow, e.cardGrow) + (int)((e.selScale - 1.0f) * std::max(cw, ch) / 2) + 6;
+        m = std::max(0, m);
+        // peek: 왼쪽에 이전 열이 있으면 자리 왼쪽 밖으로 오른쪽과 같은 폭만큼 보임 (화면 끝까지만)
+        int left = m;
+        if (e.peek > 0.001f) left = std::max(m, std::min(e.x, std::max(0, e.w - (int)(cols * colW)) + e.gapX));
+        SDL_Rect clip = {e.x - left, e.y - m, e.w + left + (e.peek > 0 ? 0 : m), e.h + m * 2};  // peek 가 없으면 오른쪽 끝 칸 확대분도 보이게
+        int c0 = std::max(0, (int)floorf(vc) - 1), c1 = std::min(lastCol, (int)ceilf(vc + e.w / colW));
+        auto draw = [&](int idx, float sc) {
+            SDL_Rect b = {e.x + (int)lroundf((idx / rows - vc) * colW), e.y + (idx % rows) * (ch + e.gapY), cw, ch};
+            if (b.x + b.w + m <= clip.x || b.x - m >= clip.x + clip.w) return;
+            // peek 가 없으면 왼쪽으로 밀려 나가는 열은 잘리기 전에 흐려짐
+            int al = b.x >= e.x || e.peek > 0.001f ? 255 : std::max(0, (int)(255 * (1.0f - (e.x - b.x) / (float)std::max(1, cw))));
+            if (al > 0) cell(idx, idx == sel, b, sc, idx == sel ? 255 : al);
+        };
+        SDL_RenderSetClipRect(a.r, &clip);
+        touchClip = clip;
+        int start = c0 * rows, end = std::min(n, (c1 + 1) * rows);
+        for (int idx = start; idx < end; idx++)
+            if (idx != sel) draw(idx, idx == st.prev && tsel < 1.0f ? e.selScale - (e.selScale - 1.0f) * tsel : 1.0f);
+        if (sel >= start && sel < end) draw(sel, 1.0f + (e.selScale - 1.0f) * tsel);
+        SDL_RenderSetClipRect(a.r, nullptr);
+        ElemScrollbar(a, e, lastCol >= cols, false, std::min(e.w, 320), vc, (float)cols, lastCol + 1);
+        for (int idx = end; idx < std::min(n, end + cols * rows) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
+        for (int idx = start - 1; idx >= std::max(0, start - cols * rows) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
         return;
     }
     if (e.scrollMode >= 0) {  // 격자 center / edge (v1.5.2): 줄 단위로 부드럽게 밀고, 자리 위아래 끝은 그라데이션으로 흐림
@@ -3032,15 +3274,20 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         } else {
             static std::map<std::string, std::pair<int, float>> posOf;
             auto it = posOf.find(akey);
-            float p = (it == posOf.end() || it->second.first != listId) ? selRow + (ch / 2.0f - e.h / 2.0f) / rowH : it->second.second;
+            float p = (it == posOf.end() || it->second.first != listId || touching) ? selRow + (ch / 2.0f - e.h / 2.0f) / rowH : it->second.second;
             float pMin = selRow - (e.h - m - hb - ch / 2.0f) / rowH, pMax = selRow - (m + hb - ch / 2.0f) / rowH;
             p = std::max(pMin, std::min(p, pMax));
             float p0 = (ch / 2.0f - hb - m) / rowH, pn = lastRow - (e.h - m - hb - ch / 2.0f) / rowH;
             p = pn < p0 ? p0 : std::max(p0, std::min(p, pn));
             posOf[akey] = {listId, p};
-            target = p;
+            target = touching ? (pn < p0 ? p0 : std::max(p0, std::min(tpos + (ch / 2.0f - e.h / 2.0f) / rowH, pn))) : p;
         }
-        ListAnim &st = AnimFor(akey, listId, sel, target, ms, EaseOf(e));
+        float held = 0;
+        if (e.scrollMode == 0 && (touching || (TouchHeld(tkey, held) && fabsf(selRow - held) * rowH < e.h / 2.0f)))
+            target = (touching ? tpos : held) + (ch / 2.0f - e.h / 2.0f) / rowH;
+        ListAnim &st = AnimFor(akey, listId, sel, target, ms, EaseOf(e), touching);
+        touchList(false, rowH, std::max(1, cols), st.pos - (ch / 2.0f - e.h / 2.0f) / rowH);
+        touchClip = {0, e.y, W, e.h};
         float vr = st.pos;
         float tsel = ms > 0 ? Ease((SDL_GetTicks() - st.at) / (float)ms) : 1.0f;
         auto scaleOf = [&](int idx) {
@@ -3095,11 +3342,15 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
         int totalRows = lastRow + 1;
         float vis = e.h / rowH;
         ElemScrollbar(a, e, totalRows > (int)vis, true, e.h, std::max(0.0f, vr), vis, totalRows);
-        for (int idx = end; idx < std::min(n, end + cols * 2) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, false, false);
-        for (int idx = start - 1; idx >= std::max(0, start - cols * 2) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, false, false);
+        for (int idx = end; idx < std::min(n, end + cols * 2) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
+        for (int idx = start - 1; idx >= std::max(0, start - cols * 2) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
         return;
     }
-    ListAnim &st = AnimFor(akey, listId, sel, (float)(top / std::max(1, cols)), ms, EaseOf(e));
+    int gridRows = (n + cols - 1) / std::max(1, cols);
+    float gtop = touching ? std::max(0.0f, std::min(tpos - rows / 2, (float)std::max(0, gridRows - rows))) : heldTop(top / std::max(1, cols), sel / std::max(1, cols), gridRows, rows);
+    ListAnim &st = AnimFor(akey, listId, sel, gtop, ms, EaseOf(e), touching);
+    touchList(false, (float)(ch + e.gapY), std::max(1, cols), st.pos + rows / 2);
+    touchClip = {0, e.y, W, e.h};
     float vrow = st.pos;
     bool frac = fabsf(vrow - roundf(vrow)) > 0.001f;
     float tsel = ms > 0 ? Ease((SDL_GetTicks() - st.at) / (float)ms) : 1.0f;
@@ -3137,8 +3388,8 @@ static void DrawElemList(App &a, const Elem &e, const DrawCtx &c) {
     int totalRows = (n + cols - 1) / std::max(1, cols);
     ElemScrollbar(a, e, totalRows > rows, true, e.h, vrow, (float)rows, totalRows);
     // 보이는 칸을 다 읽었으면 다음·이전 쪽 그림을 미리 읽어 둔다 (넘길 때 바로 보이게)
-    for (int idx = end; idx < std::min(n, end + cols * rows) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, false, false);
-    for (int idx = start - 1; idx >= std::max(0, start - cols * rows) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, false, false);
+    for (int idx = end; idx < std::min(n, end + cols * rows) && gLoadBudget > 0; idx++) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
+    for (int idx = start - 1; idx >= std::max(0, start - cols * rows) && gLoadBudget > 0; idx--) Thumb(a, cellPath(idx), iw, ih, e.imageFit == 1, false);
 }
 
 // 카테고리 화면: 커서가 있는 카테고리의 게임 박스 사진 미리보기
@@ -3272,6 +3523,78 @@ static void RenderScreen(App &a, const Screen &sc, const DrawCtx &c) {
     }
 }
 
+// 바닥 반사 (type = reflect, v2.0.1): 거울선(rect 윗변) 위쪽에 이미 그린 화면을 작게 줄여 흐린 뒤, 뒤집어서 아래로 갈수록 옅게 그림.
+// 지금 그리는 화면을 다시 읽어야 하므로 화면은 그림(렌더 대상)에 그려지는 중이어야 함 (Render 가 준비). 안 되면 반사 없이 넘어감.
+// 화면 그림은 기기의 실제 해상도(ToPx)라 읽을 자리도 실제 점으로
+static SDL_Texture *gRef[4] = {};
+static int gRefW[4] = {}, gRefH[4] = {};
+static SDL_Texture *gScene = nullptr;  // 전환 효과가 없을 때 화면을 그려 두는 그림 (Render)
+static int gSceneW = 0, gSceneH = 0;
+static bool gSceneFailed = false;
+// 렌더 대상 그림의 형식: GLES2 에서 ARGB8888 대상에 YUV 영상을 그리면 빨강·파랑이 뒤바뀜 (SDL 2 의 YUV 셰이더는 대상 형식 바꿈을 모름)
+// → GLES 는 기본 형식(ABGR8888 = 메모리 RGBA)으로
+static Uint32 TargetFormat(SDL_Renderer *r) {
+    SDL_RendererInfo ri;
+    return SDL_GetRendererInfo(r, &ri) == 0 && ri.name && strcmp(ri.name, "opengles2") == 0 ? SDL_PIXELFORMAT_ABGR8888 : SDL_PIXELFORMAT_ARGB8888;
+}
+static void FreeReflect() {
+    for (auto &t : gRef)
+        if (t) { SDL_DestroyTexture(t); t = nullptr; }
+    if (gScene) SDL_DestroyTexture(gScene);
+    gScene = nullptr;
+    gSceneFailed = false;
+}
+static void DrawElemReflect(App &a, const Elem &e) {
+    SDL_Texture *scene = SDL_GetRenderTarget(a.r);
+    int x0 = std::max(0, e.x), x1 = std::min(W, e.x + e.w), h = std::min(e.h, e.y);
+    int w = x1 - x0;
+    if (!scene || w < 8 || h < 8 || e.y >= H || e.alpha <= 0) return;
+    SDL_Rect src = {ToPx(x0), ToPx(e.y - h), ToPx(w), ToPx(h)};
+    SDL_BlendMode sceneBm = SDL_BLENDMODE_BLEND;
+    SDL_ScaleMode sceneSm = SDL_ScaleModeLinear;
+    SDL_GetTextureBlendMode(scene, &sceneBm);
+    SDL_GetTextureScaleMode(scene, &sceneSm);
+    SDL_SetTextureBlendMode(scene, SDL_BLENDMODE_NONE);
+    SDL_SetTextureScaleMode(scene, SDL_ScaleModeLinear);
+    SDL_Texture *from = scene, *last = nullptr;
+    for (int i = e.blur == 0 ? 0 : 1; i <= e.blur && i < 4; i++) {  // 반씩 줄여 가며 흐림
+        int tw = std::max(1, w >> i), th = std::max(1, h >> i);
+        if (gRef[i] && (gRefW[i] != tw || gRefH[i] != th)) { SDL_DestroyTexture(gRef[i]); gRef[i] = nullptr; }
+        if (!gRef[i]) {
+            gRef[i] = SDL_CreateTexture(a.r, TargetFormat(a.r), SDL_TEXTUREACCESS_TARGET, tw, th);
+            if (!gRef[i]) { last = nullptr; break; }
+            gRefW[i] = tw;
+            gRefH[i] = th;
+            SDL_SetTextureScaleMode(gRef[i], SDL_ScaleModeLinear);
+        }
+        SDL_SetTextureBlendMode(gRef[i], SDL_BLENDMODE_NONE);
+        if (SDL_SetRenderTarget(a.r, gRef[i]) != 0) { last = nullptr; break; }
+        SDL_RenderCopy(a.r, from, from == scene ? &src : nullptr, nullptr);
+        from = last = gRef[i];
+    }
+    SDL_SetRenderTarget(a.r, scene);
+    if (gScale != 1.0f) SDL_RenderSetLogicalSize(a.r, W, H);  // 대상을 바꾸면 그림 안의 좌표 배율이 풀림
+    SDL_SetTextureBlendMode(scene, sceneBm);
+    SDL_SetTextureScaleMode(scene, sceneSm);
+    if (!last) return;
+    SDL_SetTextureBlendMode(last, SDL_BLENDMODE_BLEND);
+    // 위쪽(거울선) = 그림의 아래 끝. 세로로 나눠 옅어지는 정도를 곡선으로
+    const int N = 6;
+    SDL_Vertex v[(N + 1) * 2];
+    int id[N * 6];
+    for (int i = 0; i <= N; i++) {
+        float t = i / (float)N;
+        Uint8 al = (Uint8)lroundf(e.alpha * (1 - t) * (1 - t * 0.5f));
+        for (int k = 0; k < 2; k++) v[i * 2 + k] = {{(float)(k ? x1 : x0), e.y + h * t}, {255, 255, 255, al}, {(float)k, 1 - t}};
+        if (i < N) {
+            int q = i * 2, o[6] = {q, q + 1, q + 2, q + 1, q + 3, q + 2};
+            for (int k = 0; k < 6; k++) id[i * 6 + k] = o[k];
+        }
+    }
+    SDL_RenderGeometry(a.r, last, v, (N + 1) * 2, id, N * 6);
+    TrackBox({e.x, e.y, e.w, e.h});
+}
+
 static void DrawElem(App &a, const Elem &e, const DrawCtx &c) {
     switch (e.type) {
     case ElemType::Rect: Fill(a, e.x, e.y, e.w, e.h, c.item && c.itemSel && e.hasSelColor ? LC(e.selColor) : LC(e.color)); break;
@@ -3283,28 +3606,32 @@ static void DrawElem(App &a, const Elem &e, const DrawCtx &c) {
     case ElemType::Info: DrawElemInfo(a, e, c); break;
     case ElemType::Battery: gBatteryLeft = DrawBattery(a, e.x + e.w, e.y, LC(e.color)); break;
     case ElemType::Pager: DrawElemPager(a, e, c); break;
+    case ElemType::Reflect: if (!c.item) DrawElemReflect(a, e); break;
     }
 }
 
 // 화면 아래 도움말. 테마가 [strings] 로 바꾼 글이 있으면 그것 (이름 hint.* → 스위치판의 원래 글 순으로 찾음).
 // 스위치판 테마의 글에 남은 "[X] 홈브루 메뉴" 등은 이 런처의 X 버튼 기능인 "BGM" (BGM · 소리 설정) 으로 바꿔 보여 준다 (FixX: "[X]" 바로 뒤 이름만)
 static std::string ScreenHint(bool games, bool grid) {
-    static const char *kSwitchText[4] = {  // 스위치판 1.2 까지의 기본 문구
+    static const char *kSwitchText[6] = {  // 스위치판 1.2 까지의 기본 문구
         "[A] 열기     [B] 종료     [X] 홈브루 메뉴     [Y] 옵션     ▲▼ 선택",
         "[A] 열기     [B] 종료     [X] 홈브루 메뉴     [Y] 옵션     ▲▼◀▶ 선택",
         "[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  ◀ ▶ 페이지  [-] 즐겨찾기  [X] 홈브루  [Y] 옵션",
         "[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  ▲▼◀▶ 선택  [-] 즐겨찾기  [X] 홈브루  [Y] 옵션",
+        "[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  [ZL][ZR] 보기  ◀ ▶ 페이지  [-] 즐겨찾기  [X] 홈브루  [Y] 옵션",  // 2.0 부터
+        "[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  [ZL][ZR] 보기  ▲▼◀▶ 선택  [-] 즐겨찾기  [X] 홈브루  [Y] 옵션",
     };
     const char *ov = StringOverride(games ? (grid ? "hint.games_grid" : "hint.games") : (grid ? "hint.categories_grid" : "hint.categories"));
     if (!ov && grid) ov = StringOverride(games ? "hint.games" : "hint.categories");
     if (!ov) ov = StringOverride(kSwitchText[(games ? 2 : 0) + (grid ? 1 : 0)]);
+    if (!ov && games) ov = StringOverride(kSwitchText[4 + (grid ? 1 : 0)]);
     if (!ov && !games)  // 스위치판 1.3 부터의 기본 문구 ("[X] 홈브루" 로 통일)
         ov = StringOverride(grid ? "[A] 열기     [B] 종료     [X] 홈브루     [Y] 옵션     ▲▼◀▶ 선택" : "[A] 열기     [B] 종료     [X] 홈브루     [Y] 옵션     ▲▼ 선택");
     if (ov) return PadHint(FixX(ov));
     if (!games)
         return PadHint(grid ? T("[A] 열기     [B] 종료     [X] BGM     [Y] 옵션     ▲▼◀▶ 선택") : T("[A] 열기     [B] 종료     [X] BGM     [Y] 옵션     ▲▼ 선택"));
-    return PadHint(grid ? T("[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  ▲▼◀▶ 선택  [-] 즐겨찾기  [X] BGM  [Y] 옵션")
-                        : T("[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  ◀ ▶ 페이지  [-] 즐겨찾기  [X] BGM  [Y] 옵션"));
+    return PadHint(grid ? T("[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  [ZL][ZR] 보기  ▲▼◀▶ 선택  [-] 즐겨찾기  [X] BGM  [Y] 옵션")
+                        : T("[A] 실행  [B] 카테고리  [L][R] 카테고리 이동  [ZL][ZR] 보기  ◀ ▶ 페이지  [-] 즐겨찾기  [X] BGM  [Y] 옵션"));
 }
 
 static void RenderCategories(App &a) {
@@ -3318,6 +3645,25 @@ static void RenderCategories(App &a) {
     c.hint = ScreenHint(false, cols > 1);
     gVideoGame = nullptr;
     RenderScreen(a, gTheme.layout.categories, c);
+}
+
+// ZL/ZR 를 누르면 잠깐 뜨는 안내: 보기 세 가지와 지금 보기, 무엇이 나오는지 (테마와 관계없이 모든 화면에서)
+static void RenderViewTip(App &a) {
+    if (SDL_GetTicks() >= a.viewTipUntil) return;
+    MenuStyle m = Menu();
+    int bw = std::min(W - 40, 720), bh = 112, bx = (W - bw) / 2, by = H - 60 - bh - 16;
+    DrawRound(a, bx, by, bw, bh, m.radius, m.borderW, m.panel, m.border);
+    int side = 74, sw = (bw - 2 * side) / 3, ty = by + 14, th = 42;
+    int ly = ty + (th - FontH(a.fInfo)) / 2;
+    DrawText(a, a.fInfo, "[ZL]", bx + side / 2, ly, m.dim, 0, 1);
+    DrawText(a, a.fInfo, "[ZR]", bx + bw - side / 2, ly, m.dim, 0, 1);
+    for (int i = 0; i < 3; i++) {
+        int x = bx + side + i * sw;
+        if (i == a.view) MenuSel(a, m, x + 4, ty, sw - 8, th);
+        DrawText(a, a.fInfo, ViewLabel(i), x + sw / 2, ly, i == a.view ? m.selText : m.dim, sw - 16, 1);
+    }
+    const char *d = a.view == 1 ? T("이 카테고리에서 [-] 버튼으로 즐겨찾기한 게임") : a.view == 2 ? T("이 카테고리에서 최근에 실행한 순서") : T("이 카테고리의 모든 게임");
+    DrawText(a, a.fInfo, PadHint(d), W / 2, by + 68, m.text, bw - 40, 1);
 }
 
 static void RenderGames(App &a) {
@@ -3334,8 +3680,19 @@ static void RenderGames(App &a) {
     c.hint = ScreenHint(true, cols > 1);
     gVideoGame = c.game;
     RenderScreen(a, gTheme.layout.games, c);
-    if (a.view != 0 && col.games.empty())
-        DrawText(a, a.fList, a.view == 1 ? T("즐겨찾기한 게임이 없습니다") : T("실행한 게임이 없습니다"), W / 2, 330, kWhite, 0, 1);
+    if (a.view != 0 && col.games.empty()) {
+        // 테마가 [strings] 로 비운 글이면 그리지 않음 (테마가 따로 안내). 판을 깔아 밝은 테마에서도 보이게
+        std::string msg = a.view == 1 ? T("즐겨찾기한 게임이 없습니다") : T("실행한 게임이 없습니다");
+        if (!msg.empty()) {
+            MenuStyle m = Menu();
+            int bw = std::min(W - 40, 620);
+            DrawRound(a, (W - bw) / 2, 300, bw, 100, m.radius, m.borderW, m.panel, m.border);
+            DrawText(a, a.fList, msg, W / 2, 314, m.text, bw - 40, 1);
+            DrawText(a, a.fInfo, PadHint(a.view == 1 ? T("[-] 버튼으로 넣은 게임이 여기에 모입니다") : T("게임을 실행하면 최근 순서로 여기에 쌓입니다")), W / 2, 356,
+                     m.dim, bw - 40, 1);
+        }
+    }
+    RenderViewTip(a);
 }
 
 // 테마 목록 끝의 "<팩> 내려받기" 항목: 이 글 뒤에 팩 폴더 이름이 붙는다
@@ -3353,11 +3710,11 @@ static void RenderThemePick(App &a) {
     MenuStyle m = Menu();
     MenuPanel(a, m, bx, by, bw, bh);
     DrawText(a, a.fBig, T("테마 선택"), W / 2, by + 16, m.title, 0, 1);
-    int top = std::max(0, std::min(a.themeSel - rows / 2, n - rows));
+    int top = MenuTop("theme", a.themeSel, rows, n);
     for (int i = 0; i < rows; i++) {
         int idx = top + i;
         int y = by + 66 + i * kRowH;
-        bool sel = idx == a.themeSel;
+        bool sel = idx == a.themeSel; MenuTouchRow(idx, bx, y, bw);
         if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
         bool dl = IsThemeDownload(a.themeList[idx]);
         std::string label = idx == 0 ? std::string(T("기본 (배경 없음)")) : idx < (int)a.themeTitles.size() ? a.themeTitles[idx] : a.themeList[idx];
@@ -3371,17 +3728,19 @@ static void RenderThemePick(App &a) {
         SDL_Color c = dl ? m.title : sel ? m.selText : m.dim;
         DrawText(a, a.fList, label, bx + 32, y + 4, c, bw - 64, 0, 0, 0, sel ? kScroll : 0);
     }
+    MenuTouchList("theme", &a.themeSel, rows, top, n, 1);
     MenuScrollbar(a, m, bx, by, bw, rows, top, n);
-    DrawText(a, a.fInfo, PadHint(T("[A] 적용   [X] 삭제   [B] 닫기   (테마 폴더: /JoyLauncher/themes)")), W / 2, by + bh - 34, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
+    DrawHint(a, a.fInfo, PadHint(T("[A] 적용   [X] 삭제   [B] 닫기   (테마 폴더: /JoyLauncher/themes)")), W / 2, by + bh - 34, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
     if (a.themeDelAsk > 0 && a.themeDelAsk < n) {
         std::string name = a.themeDelAsk < (int)a.themeTitles.size() && !a.themeTitles[a.themeDelAsk].empty() ? a.themeTitles[a.themeDelAsk]
                                                                                                              : a.themeList[a.themeDelAsk];
         Fill(a, 0, 0, W, H, {0, 0, 0, 120});
         int dy = (H - 170) / 2;  // 화면 가운데 (세로 화면 포함)
+        TouchLayer({(W - PopW(800)) / 2, dy, PopW(800), 170});
         NoticeBox(a, m, (W - PopW(800)) / 2, dy, PopW(800), 170, {120, 40, 40, 245});
         DrawText(a, a.fList, Fmt(T("'%s' 테마를 지울까요?"), name.c_str()), W / 2, dy + 26, kWhite, PopW(800) - 40, 1, 0, 0, kScrollMsg);
         DrawText(a, a.fInfo, Fmt(T("/JoyLauncher/themes/%s 폴더가 삭제됩니다"), a.themeList[a.themeDelAsk].c_str()), W / 2, dy + 74, kWhite, PopW(800) - 40, 1);
-        DrawText(a, a.fInfo, PadHint(T("[A] 삭제   [B] 취소")), W / 2, dy + 122, kAccent, 0, 1);
+        DrawHint(a, a.fInfo, PadHint(T("[A] 삭제   [B] 취소")), W / 2, dy + 122, kAccent, 0, 1);
     }
 }
 
@@ -3398,7 +3757,7 @@ static void RenderPackPick(App &a) {
     for (const auto &p : kPacks) have += IsDirPath(gHome + "/themes/" + p.folder) ? 1 : 0;
     for (int i = 0; i < rows; i++) {
         int y = by + 66 + i * kRowH;
-        bool sel = i == a.packSel;
+        bool sel = i == a.packSel; MenuTouchRow(i, bx, y, bw);
         if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
         if (i == 0) {
             DrawText(a, a.fList, Fmt(have == kPackCount ? T("전체 다시 받기 (%d종, 최신으로)") : T("전체 받기 (%d종)"), kPackCount), bx + 32, y + 4,
@@ -3410,7 +3769,8 @@ static void RenderPackPick(App &a) {
         DrawText(a, a.fList, PackName(p), bx + 32, y + 4, sel ? m.selText : m.dim, bw - 260, 0, 0, 0, sel ? kScroll : 0);
         DrawText(a, a.fList, in ? T("설치됨 · 다시 받기") : T("받기"), bx + bw - 32, y + 4, in ? m.on : m.title, 0, 2);
     }
-    DrawText(a, a.fInfo, PadHint(T("[A] 받기   [B] 뒤로   (최신 릴리스에서 받습니다)")), W / 2, by + bh - 34, m.dim, 0, 1);
+    MenuTouchList("pack", &a.packSel, rows, 0, n, 1);
+    DrawHint(a, a.fInfo, PadHint(T("[A] 받기   [B] 뒤로   (최신 릴리스에서 받습니다)")), W / 2, by + bh - 34, m.dim, 0, 1);
 }
 
 // 앱 목록 창: 설치된 앱 전부. ★ = 앱 즐겨찾기에 넣음, ☆ = 안 넣음
@@ -3422,19 +3782,20 @@ static void RenderAppPick(App &a) {
     MenuStyle m = Menu();
     MenuPanel(a, m, bx, by, bw, bh);
     DrawText(a, a.fBig, T("앱 즐겨찾기 목록 관리"), W / 2, by + 16, m.title, 0, 1);
-    int top = std::max(0, std::min(a.appSel - rows / 2, n - rows));
+    int top = MenuTop("app", a.appSel, rows, n);
     for (int i = 0; i < rows; i++) {
         int idx = top + i;
         int y = by + 66 + i * kRowH;
-        bool sel = idx == a.appSel;
+        bool sel = idx == a.appSel; MenuTouchRow(idx, bx, y, bw);
         if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
         const Game &g = a.appList[idx];
         bool in = std::find(gAppFav.begin(), gAppFav.end(), AppsKey(g.file)) != gAppFav.end();
         std::string label = std::string(in ? "★ " : "☆ ") + g.title + "   " + g.developer;
         DrawText(a, a.fList, label, bx + 32, y + 4, in ? m.on : sel ? m.selText : m.dim, bw - 64, 0, 0, 0, sel ? kScroll : 0);
     }
+    MenuTouchList("app", &a.appSel, rows, top, n, 1);
     MenuScrollbar(a, m, bx, by, bw, rows, top, n);
-    DrawText(a, a.fInfo, PadHint(Fmt(T("[A] 실행   [-] 앱 즐겨찾기에 넣기 / 빼기   [B] 닫기   (즐겨찾기 %d개)"), (int)gAppFav.size())), W / 2,
+    DrawHint(a, a.fInfo, PadHint(Fmt(T("[A] 실행   [-] 앱 즐겨찾기에 넣기 / 빼기   [B] 닫기   (즐겨찾기 %d개)"), (int)gAppFav.size())), W / 2,
              by + bh - 34, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
 }
 
@@ -3450,11 +3811,11 @@ static void RenderEmuPick(App &a) {
     DrawText(a, a.fBig, gm ? T("이 게임 실행기") : T("에뮬레이터 선택"), W / 2, by + 16, m.title, 0, 1);
     DrawText(a, a.fInfo, Fmt(gm ? T("게임: %s  ·  기종: %s") : T("대상: %s  ·  기종: %s"), a.emuKey.c_str(), a.emuSystem.empty() ? "?" : a.emuSystem.c_str()), W / 2, by + 62, m.dim,
              bw - 60, 1);
-    int top = std::max(0, std::min(a.emuSel - rows / 2, n - rows));
+    int top = MenuTop("emu", a.emuSel, rows, n);
     for (int i = 0; i < rows; i++) {
         int idx = top + i;
         int y = by + 106 + i * kRowH;
-        bool sel = idx == a.emuSel;
+        bool sel = idx == a.emuSel; MenuTouchRow(idx, bx, y, bw);
         if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
         const EmuChoice &ch = a.emuList[idx];
         std::string label = ch.label.empty() ? std::string(gm ? T("지정 없음 (폴더·기종 설정 따름)") : T("자동 (롬 모음의 설정 → 설치된 에뮬레이터)")) : ch.label;
@@ -3465,20 +3826,22 @@ static void RenderEmuPick(App &a) {
         SDL_Color col = !ch.installed ? off : ch.current ? m.on : sel ? m.selText : m.dim;
         DrawText(a, a.fList, label, bx + 32, y + 4, col, bw - 64, 0, 0, 0, sel ? kScroll : 0);
     }
+    MenuTouchList("emu", &a.emuSel, rows, top, n, 0);
     MenuScrollbar(a, m, bx, by, bw, rows, top, n, 102);
-    DrawText(a, a.fInfo, PadHint(gm ? T("[A] 선택   [B] 닫기   (기록: /JoyLauncher/game_emu.txt)") : T("[A] 선택   [B] 닫기   (기록: /JoyLauncher/emulators.txt)")), W / 2, by + bh - 34, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
+    DrawHint(a, a.fInfo, PadHint(gm ? T("[A] 선택   [B] 닫기   (기록: /JoyLauncher/game_emu.txt)") : T("[A] 선택   [B] 닫기   (기록: /JoyLauncher/emulators.txt)")), W / 2, by + bh - 34, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
 }
 
 static bool Adjustable(MenuAct m) {
     return m == MenuAct::Language || m == MenuAct::Effects || m == MenuAct::EdgeFade || m == MenuAct::EdgeFadeLevel || m == MenuAct::BgmVolume || m == MenuAct::BgmOrder || m == MenuAct::SwapAB ||
-           m == MenuAct::Overlay || m == MenuAct::Video;
+           m == MenuAct::Overlay || m == MenuAct::Video || m == MenuAct::Sort;
 }
 
 // 항목을 고르는 창 (옵션 창, BGM 창). bw: 창 너비, sub: 옵션의 분류 창 (B = 뒤로)
-static void RenderPopup(App &a, const char *title, const std::vector<MenuItem> &items, int selIdx, int bw, bool sub = false) {
+static void RenderPopup(App &a, const char *title, const std::vector<MenuItem> &items, int *selVar, int bw, bool sub = false) {
+    const int selIdx = *selVar;
     int n = (int)items.size();
     int rows = std::min(n, (H - 16 - 110) / kRowH);  // 화면에 다 안 들어가면 커서를 따라 넘김
-    int top = std::max(0, std::min(selIdx - rows / 2, n - rows));
+    int top = MenuTop(title, selIdx, rows, n);
     int bh = 110 + rows * kRowH;
     bw = PopW(bw);
     int bx = (W - bw) / 2, by = std::max(8, (H - bh) / 2);
@@ -3488,10 +3851,18 @@ static void RenderPopup(App &a, const char *title, const std::vector<MenuItem> &
     for (int i = top; i < top + rows; i++) {
         int y = by + 66 + (i - top) * kRowH;
         bool sel = i == selIdx;
+        if (items[i].act != MenuAct::Info) MenuTouchRow(i, bx, y, bw);
         if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
         SDL_Color c = items[i].on ? m.on : sel ? m.selText : m.dim;
         bool cat = OptCatOf(items[i].act) > 0;  // 분류: 오른쪽 끝에 ▶
-        DrawText(a, a.fList, items[i].label, bx + 32, y + 4, c, bw - (cat ? 104 : 64), 0, 0, 0, sel ? kScroll : 0);
+        bool adj = sel && gTouchUi && Adjustable(items[i].act);  // 터치로 쓸 때: 고른 줄 오른쪽에 누를 수 있는 ◀ ▶
+        DrawText(a, a.fList, items[i].label, bx + 32, y + 4, c, bw - (adj ? 196 : cat ? 104 : 64), 0, 0, 0, sel ? kScroll : 0);
+        if (adj) {
+            DrawText(a, a.fList, "◀", bx + bw - 118, y + 4, c, 0, 1);
+            DrawText(a, a.fList, "▶", bx + bw - 54, y + 4, c, 0, 1);
+            TouchAddButton(12, {bx + bw - 148, y - 4, 62, kRowH});
+            TouchAddButton(14, {bx + bw - 86, y - 4, 62, kRowH});
+        }
         if (cat) DrawText(a, a.fList, "▶", bx + bw - 56, y + 4, c);
     }
     bool adjustable = selIdx >= 0 && selIdx < n && Adjustable(items[selIdx].act);
@@ -3499,12 +3870,13 @@ static void RenderPopup(App &a, const char *title, const std::vector<MenuItem> &
     const char *hint = sub ? (adjustable ? T("[A] 선택   ◀ ▶ 조절   [B] 뒤로") : T("[A] 선택   [B] 뒤로"))
                      : opens ? T("[A] 열기   [B] 닫기")
                      : adjustable ? T("[A] 선택   ◀ ▶ 조절   [B] 닫기") : T("[A] 선택   [B] 닫기");
+    MenuTouchList(title, selVar, rows, top, n, 0);
     MenuScrollbar(a, m, bx, by, bw, rows, top, n);
-    DrawText(a, a.fInfo, PadHint(hint), W / 2, by + bh - 34, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
+    DrawHint(a, a.fInfo, PadHint(hint), W / 2, by + bh - 34, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
 }
 
 // 옵션 창 (Y)
-static void RenderOptions(App &a) { RenderPopup(a, OptTitle(a.optCat), OptItems(a.optCat), a.optSel, 900, a.optCat > 0); }
+static void RenderOptions(App &a) { RenderPopup(a, OptTitle(a.optCat), OptItems(a.optCat), &a.optSel, 900, a.optCat > 0); }
 
 // PC에서 테마 받기 (FTP): 주소·포트, 받은 것
 static void RenderFtp(App &a) {
@@ -3512,6 +3884,7 @@ static void RenderFtp(App &a) {
     int bw = PopW(900), bh = 520, bx = (W - bw) / 2, by = (H - bh) / 2;
     MenuStyle m = Menu();
     MenuPanel(a, m, bx, by, bw, bh, 150, 248);
+    TouchLayer({bx, by, bw, bh}, false);
     DrawText(a, a.fBig, T("PC에서 테마 받기 (FTP)"), W / 2, by + 18, m.title, 0, 1);
     if (!st.running) {
         DrawText(a, a.fList, T("FTP 를 열지 못했습니다: ") + st.error, W / 2, by + 120, m.text, bw - 60, 1);
@@ -3524,7 +3897,7 @@ static void RenderFtp(App &a) {
         int y = by + 214, from = std::max(0, (int)st.log.size() - 9);
         for (int i = from; i < (int)st.log.size(); i++, y += 30) DrawText(a, a.fDesc, st.log[i], bx + 30, y, m.dim, bw - 60);
     }
-    DrawText(a, a.fInfo, PadHint(T("[B] 닫기 (받은 테마를 다시 읽음) · 이 화면이 열린 동안만 FTP 가 열립니다")), W / 2, by + bh - 40, m.dim, bw - 40, 1);
+    DrawHint(a, a.fInfo, PadHint(T("[B] 닫기 (받은 테마를 다시 읽음) · 이 화면이 열린 동안만 FTP 가 열립니다")), W / 2, by + bh - 40, m.dim, bw - 40, 1);
 }
 
 // 종료 확인
@@ -3533,7 +3906,7 @@ static void RenderExitAsk(App &a) {
     int py = (H - 160) / 2;  // 화면 가운데 (세로 화면 포함)
     MenuPanel(a, m, (W - PopW(600)) / 2, py, PopW(600), 160);
     DrawText(a, a.fBig, T("런처를 종료합니다"), W / 2, py + 30, m.text, PopW(600) - 40, 1);
-    DrawText(a, a.fInfo, PadHint(T("[A] 종료   [B] 돌아가기")), W / 2, py + 102, m.dim, PopW(600) - 40, 1);
+    DrawHint(a, a.fInfo, PadHint(T("[A] 종료   [B] 돌아가기")), W / 2, py + 102, m.dim, PopW(600) - 40, 1);
 }
 
 // 롬 삭제 마지막 확인 (A50)
@@ -3547,7 +3920,21 @@ static void RenderDelAsk(App &a) {
                                        : T("롬과 짝 파일(bin·트랙·디스크)이 삭제됩니다 · 되돌릴 수 없습니다"),
              W / 2, by + 84, SDL_Color{255, 120, 110, 255}, bw - 40, 1);
     DrawText(a, a.fInfo, gGameCtx.file, W / 2, by + 122, m.dim, bw - 40, 1, 0, 0, kScrollMsg);
-    DrawText(a, a.fInfo, PadHint(T("[A] 삭제   [B] 취소")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
+    DrawHint(a, a.fInfo, PadHint(T("[A] 삭제   [B] 취소")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
+}
+
+// 고른 세이브 백업: 복원 · 지우기
+static void RenderBackupAsk(App &a) {
+    MenuStyle m = Menu();
+    bool del = a.backupAsk == 2;
+    int bw = PopW(900), bh = 220;
+    int bx = (W - bw) / 2, by = (H - bh) / 2;
+    MenuPanel(a, m, bx, by, bw, bh);
+    DrawText(a, a.fBig, del ? T("이 백업을 지울까요?") : T("이 백업으로 되돌릴까요?"), W / 2, by + 24, m.text, bw - 40, 1);
+    DrawText(a, a.fInfo, BackupLabel(a.backupSel), W / 2, by + 84, m.text, bw - 40, 1, 0, 0, kScrollMsg);
+    DrawText(a, a.fInfo, del ? T("지운 백업은 되돌릴 수 없습니다") : T("지금 세이브를 먼저 자동 백업한 뒤 덮어씁니다"), W / 2, by + 122,
+             del ? SDL_Color{255, 120, 110, 255} : m.dim, bw - 40, 1);
+    DrawHint(a, a.fInfo, PadHint(del ? T("[A] 삭제   [B] 취소") : T("[A] 복원   [X] 백업 지우기   [B] 취소")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
 }
 
 // 롬 폴더 고르기 창
@@ -3558,6 +3945,7 @@ static void RenderRootPick(App &a) {
     int bw = PopW(1100), bh = 170 + rows * kRowH;
     int bx = (W - bw) / 2, by = std::max(8, (H - bh) / 2);
     MenuPanel(a, m, bx, by, bw, bh);
+    TouchLayer({bx, by, bw, bh}, false);  // 창 밖을 눌러도 닫지 않음 (처음 실행의 [B] 는 파일 관리자)
     bool firstList = a.rootFirst && a.rootDir.empty();
     bool found = firstList && n && a.rootItems[0].kind == 9;
     DrawText(a, a.fBig, firstList ? T("롬 폴더 확인") : T("롬 폴더 설정"), W / 2, by + 16, m.title, bw - 40, 1);
@@ -3566,11 +3954,11 @@ static void RenderRootPick(App &a) {
                       : a.rootDir.empty() ? a.rootSummary + T("   (roots.txt 에 저장)")
                       : a.rootDir == "\x01" ? std::string(T("앱 안에서 찾아보기: 저장소를 고르세요")) : a.rootDir;
     DrawText(a, a.fInfo, where, W / 2, by + 62, m.dim, bw - 60, 1, 0, 0, kScrollMsg);
-    int top = std::max(0, std::min(a.rootSel - rows / 2, n - rows));
+    int top = MenuTop("root", a.rootSel, rows, n);
     for (int i = 0; i < rows && top + i < n; i++) {
         int idx = top + i;
         int y = by + 106 + i * kRowH;
-        bool sel = idx == a.rootSel;
+        bool sel = idx == a.rootSel; MenuTouchRow(idx, bx, y, bw);
         const RootItem &it = a.rootItems[idx];
         if (sel) MenuSel(a, m, bx + 16, y - 4, bw - 32, kRowH);
         std::string label = it.label;
@@ -3594,8 +3982,9 @@ static void RenderRootPick(App &a) {
                      : kind == 2 ? std::string(T("[A] 열기   [X] 이 폴더 사용   ")) + close
                      : kind == 4 ? std::string(T("[A] 열기   [X] 등록 해제   ")) + close
                                  : std::string(T("[A] 열기   ")) + close;
+    MenuTouchList("root", &a.rootSel, rows, top, n, firstList ? 2 : 0);
     MenuScrollbar(a, m, bx, by, bw, rows, top, n, 102);
-    DrawText(a, a.fInfo, PadHint(hint), W / 2, by + bh - 40, m.dim, bw - 40, 1);
+    DrawHint(a, a.fInfo, PadHint(hint), W / 2, by + bh - 40, m.dim, bw - 40, 1);
 }
 
 // 업데이트 창: 새 버전이면 [A] 로 apk 를 받아 설치 화면을 연다 (v1.6.3, 처음엔 설치 허용 설정), [X] 는 브라우저로 릴리스 페이지
@@ -3614,21 +4003,22 @@ static void RenderUpdateLink(App &a) {
     std::string url = ReleasePageUrl(newer ? gUpdate.version : std::string());
     DrawText(a, a.fList, url, W / 2, by + 146, m.text, bw - 60, 1, 0, 0, kScrollMsg);
     if (newer) {
-        DrawText(a, a.fInfo, T("[A] 로 바로 받아 설치합니다 (설정·테마는 그대로)"), W / 2, by + 196, m.text, bw - 60, 1, 0, 0, kScrollMsg);
-        DrawText(a, a.fInfo, T("처음 한 번은 «출처를 알 수 없는 앱 설치» 허용 화면이 열립니다 · 허용 후 다시 [A]"), W / 2, by + 228, m.text, bw - 60, 1, 0, 0,
+        DrawText(a, a.fInfo, PadHint(T("[A] 로 바로 받아 설치합니다 (설정·테마는 그대로)")), W / 2, by + 196, m.text, bw - 60, 1, 0, 0, kScrollMsg);
+        DrawText(a, a.fInfo, PadHint(T("처음 한 번은 «출처를 알 수 없는 앱 설치» 허용 화면이 열립니다 · 허용 후 다시 [A]")), W / 2, by + 228, m.text, bw - 60, 1, 0, 0,
                  kScrollMsg);
         DrawText(a, a.fInfo, T("안 되면 [X] 로 브라우저에서 JoyLauncher.apk 를 받아 직접 설치하세요"), W / 2, by + 266, m.dim, bw - 60, 1, 0, 0, kScrollMsg);
-        DrawText(a, a.fInfo, PadHint(T("[A] 받아서 설치   [X] 브라우저로 열기   [B] 닫기")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
+        DrawHint(a, a.fInfo, PadHint(T("[A] 받아서 설치   [X] 브라우저로 열기   [B] 닫기")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
     } else {
         DrawText(a, a.fInfo, T("페이지의 JoyLauncher.apk 를 받아 직접 설치하세요"), W / 2, by + 196, m.text, bw - 60, 1, 0, 0, kScrollMsg);
         DrawText(a, a.fInfo, T("덮어 설치하면 /JoyLauncher 의 설정·테마는 그대로입니다"), W / 2, by + 228, m.text, bw - 60, 1, 0, 0, kScrollMsg);
-        DrawText(a, a.fInfo, PadHint(T("[A] 브라우저로 열기   [B] 닫기")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
+        DrawHint(a, a.fInfo, PadHint(T("[A] 브라우저로 열기   [B] 닫기")), W / 2, by + bh - 44, m.dim, bw - 40, 1);
     }
 }
 
 static void Render(App &a);
 
 // 오래 걸리는 작업(내려받기) 도중: 쌓인 입력을 비우며 취소 버튼(B, A·B 를 바꿨으면 A)·뒤로·Esc 가 있었는지
+static bool gTouchCancels = true;
 static bool PollCancel() {
     bool cancel = false;
     ReplayWindowEvents();
@@ -3639,7 +4029,7 @@ static bool PollCancel() {
             e.cbutton.button == (gSwapAB ? SDL_CONTROLLER_BUTTON_A : SDL_CONTROLLER_BUTTON_B))
             cancel = true;
         if (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_AC_BACK)) cancel = true;
-        if (e.type == SDL_FINGERDOWN) cancel = true;  // 컨트롤러 없이 터치만 쓰는 기기: 화면을 누르면 멈춤
+        if (e.type == SDL_FINGERDOWN && gTouchCancels) cancel = true;  // 컨트롤러 없이 터치만 쓰는 기기: 화면을 누르면 멈춤
     }
     return cancel;
 }
@@ -3716,6 +4106,7 @@ static void RebuildAppFavorites(App &a, bool keepPos) {
 
 // 쌓여 있는 버튼·키·터치 입력 버리기 (컨트롤러 연결·화면 사건은 그대로)
 static void FlushInputs() {
+    TouchReset();
     SDL_PumpEvents();
     SDL_FlushEvents(SDL_KEYDOWN, SDL_TEXTINPUT);
     SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYBUTTONUP);
@@ -3724,15 +4115,29 @@ static void FlushInputs() {
     SDL_FlushEvents(SDL_MOUSEMOTION, SDL_MOUSEWHEEL);
 }
 
+// 롬 폴더가 저장된 목록과 같은지 확인이 끝났는지 (v2.0: 확인은 뒤에서 함, libwatch)
+static bool gLibChecked = false;
+
 static void LoadGames(App &a, bool force, std::string &log) {
+    LibWatchStop();
     std::string cache = gHome + "/library.cache";
+#ifdef __ANDROID__
+    const bool now = false;
+#else
+    const bool now = gShotMode;  // 스냅샷: 그 자리에서 확인까지 끝냄
+#endif
     Uint32 tSig = SDL_GetTicks();
-    std::string sig = LibrarySignature(gRoots);
-    SDL_Log("[time] signature %u ms", SDL_GetTicks() - tSig);
+    std::string base = LibrarySignatureBase(gRoots), cb, cf;
+    SDL_Log("[time] signature base %u ms", SDL_GetTicks() - tSig);
+    bool watch = false;
+    bool have = !force && ReadCacheSignature(cache, cb, cf) && cb == base;
     Uint32 tCache = SDL_GetTicks();
-    if (!force && LoadLibraryCache(cache, sig, a.cols)) {
-        log += "[cache] " + cache + "\n";
+    if (have && !now && LoadLibraryCache(cache, cb + "\t" + cf, a.cols)) {
+        // 저장된 목록을 먼저 보여 주고 롬 폴더 확인(수 초)은 뒤에서. 달라졌으면 주 루프가 다시 읽음
+        log += "[cache first] " + cache + "\n";
         SDL_Log("[time] cache load %u ms", SDL_GetTicks() - tCache);
+        gLibChecked = false;
+        watch = true;  // 확인은 아래에서 목록을 다 만든 뒤에 시작
     } else {
         if (a.r && !gShotMode) {
             // 안드로이드: 그린 첫 장이 화면에 안 나올 때가 있어(겹 버퍼) 몇 번 그려 둔다 — 안 그러면 다 읽을 때까지 검은 화면
@@ -3745,13 +4150,19 @@ static void LoadGames(App &a, bool force, std::string &log) {
                 SDL_RenderPresent(a.r);
             }
         }
-        // 그림 캐시 비우기: 읽기에 실패했던 그림(새로 넣은 파일일 수 있음)도 다시 읽게
-        a.images.Clear();
-        a.thumbs.Clear();
-        Uint32 t0 = SDL_GetTicks();
-        a.cols = LoadLibrary(gRoots, log);
-        SaveLibraryCache(cache, sig, a.cols);
-        log += "[scan] " + std::to_string(SDL_GetTicks() - t0) + " ms\n";
+        std::string folder = LibraryFolderSignature(gRoots);
+        if (have && folder == cf && LoadLibraryCache(cache, cb + "\t" + cf, a.cols)) {
+            log += "[cache] " + cache + "\n";
+        } else {
+            // 그림 캐시 비우기: 읽기에 실패했던 그림(새로 넣은 파일일 수 있음)도 다시 읽게
+            a.images.Clear();
+            a.thumbs.Clear();
+            Uint32 t0 = SDL_GetTicks();
+            a.cols = LoadLibrary(gRoots, log);
+            SaveLibraryCache(cache, base + "\t" + folder, a.cols);
+            log += "[scan] " + std::to_string(SDL_GetTicks() - t0) + " ms\n";
+        }
+        gLibChecked = true;
     }
 #ifdef JOY_BUILDER
     gBaseCols = a.cols;
@@ -3760,14 +4171,21 @@ static void LoadGames(App &a, bool force, std::string &log) {
     ApplyCustomCategories(a.cols);
     EmuLearnCores(a.cols);
     BuildMenu();
+    a.viewSig = 0;
+    a.col = std::max(0, std::min(a.col, (int)a.cols.size() - 1));
     RebuildAppFavorites(a, false);
     RebuildFavorites(a, false);
+    a.viewSig = 0;
+    a.col = std::max(0, std::min(a.col, (int)a.cols.size() - 1));  // 카테고리가 줄었을 때
+    if (watch) LibWatchStart(gRoots, cf);
 }
 
-static void Render(App &a) {
+static void RenderBody(App &a) {
+    TouchFrameBegin();
     ImgPump(a.r);
     MarqueeNextFrame();
     if (a.cols.empty()) {
+        HintScope touch;
         Frame(a, "Joy Launcher", PadHint(T("[A] 롬 폴더 고르기     [B] 종료     [X] BGM     [Y] 옵션")));
         DrawText(a, a.fBig, T("게임 목록이 없습니다"), W / 2, 280, kWhite, 0, 1);
         DrawText(a, a.fInfo, PadHint(T("[A] 를 눌러 게임(롬)이 든 폴더를 고르세요 — 고른 폴더는 다음에도 그대로 씁니다")), W / 2, 340, kGrey, W - 100, 1);
@@ -3778,13 +4196,14 @@ static void Render(App &a) {
         RenderGames(a);
     }
     if (a.optPick) RenderOptions(a);
-    if (a.bgmPick) RenderPopup(a, T("BGM · 소리 설정"), gBgmMenu, a.bgmSel, PopW(760));
+    if (a.bgmPick) RenderPopup(a, T("BGM · 소리 설정"), gBgmMenu, &a.bgmSel, PopW(760));
     if (a.themePick) RenderThemePick(a);
     if (a.packPick) RenderPackPick(a);
     if (a.appPick) RenderAppPick(a);
     if (a.emuPick) RenderEmuPick(a);
     if (a.exitAsk) RenderExitAsk(a);
     if (a.delAsk) RenderDelAsk(a);
+    if (a.backupAsk) RenderBackupAsk(a);
     if (a.updLink) RenderUpdateLink(a);
     if (a.rootPick) RenderRootPick(a);
     if (a.ftpOpen) RenderFtp(a);
@@ -3794,10 +4213,12 @@ static void Render(App &a) {
         for (std::string l; std::getline(ss, l, '\n');) lines.push_back(l);
         int n = std::max(1, (int)lines.size()), lh = 40, boxH = 100 + n * lh, top = H / 2 - 10 - boxH / 2;  // 화면 가운데 (세로 화면 포함)
         Fill(a, 0, 0, W, H, {0, 0, 0, 120});
+        TouchLayer({0, 0, W, H});
+        TouchAddButton(1, {0, 0, W, H});  // 아무 데나 누르면 닫힘
         NoticeBox(a, Menu(), (W - PopW(800)) / 2, top, PopW(800), boxH, a.messageColor);
         for (int i = 0; i < (int)lines.size(); i++)
             DrawText(a, i ? a.fInfo : a.fList, lines[i], W / 2, top + 30 + i * lh + (i ? 4 : 0), kWhite, PopW(800) - 40, 1, 0, 0, kScrollMsg);
-        DrawText(a, a.fInfo, PadHint(a.messageHint.empty() ? std::string(T("[B] 닫기")) : a.messageHint), W / 2, top + 50 + n * lh, kWhite, 0, 1);
+        DrawHint(a, a.fInfo, PadHint(a.messageHint.empty() ? std::string(T("[B] 닫기")) : a.messageHint), W / 2, top + 50 + n * lh, kWhite, 0, 1);
     } else if (!a.message.empty() && SDL_GetTicks() < a.messageUntil) {
         // 여러 줄 알림 ("\n" 으로 나눔): 줄마다 가운데 정렬, 한 번에 보이게
         std::vector<std::string> lines;
@@ -3809,6 +4230,32 @@ static void Render(App &a) {
         for (int i = 0; i < n; i++)
             DrawText(a, a.fList, lines[i], W / 2, top + 30 + i * lh - (n > 1 ? 5 : 0), kWhite, PopW(800) - 40, 1, 0, 0, kScrollMsg);
     }
+}
+
+// 한 화면 그리기. 반사(reflect) 요소가 있는 화면은 그린 것을 다시 읽어야 해서 그림 한 장(실제 해상도)에 그린 뒤 화면으로 옮김.
+// 화면 전환 효과가 켜져 있으면 RenderFrame 이 이미 그림에 그리고 있으므로 그대로
+static void Render(App &a) {
+    bool need = false;
+    if (!a.cols.empty() && !SDL_GetRenderTarget(a.r) && !gSceneFailed)
+        for (const Elem &e : (a.mode == Mode::Categories ? gTheme.layout.categories : gTheme.layout.games).elems)
+            if (e.type == ElemType::Reflect && e.visible) need = true;
+    int pw = ToPx(W), ph = ToPx(H);
+    if (need && (!gScene || gSceneW != pw || gSceneH != ph)) {
+        if (gScene) SDL_DestroyTexture(gScene);
+        gScene = SDL_CreateTexture(a.r, TargetFormat(a.r), SDL_TEXTUREACCESS_TARGET, pw, ph);
+        gSceneW = pw;
+        gSceneH = ph;
+        if (!gScene) gSceneFailed = true;
+        else SDL_SetTextureBlendMode(gScene, SDL_BLENDMODE_NONE);
+    }
+    if (!need || !gScene || SDL_SetRenderTarget(a.r, gScene) != 0) {
+        RenderBody(a);
+        return;
+    }
+    if (gScale != 1.0f) SDL_RenderSetLogicalSize(a.r, W, H);
+    RenderBody(a);
+    SDL_SetRenderTarget(a.r, nullptr);
+    SDL_RenderCopy(a.r, gScene, nullptr, nullptr);
 }
 
 // 화면 전환 효과 (layout.txt [theme] transition): 직전 화면을 한 장으로 남겨 새 화면과 섞거나 밀어냄.
@@ -3830,11 +4277,7 @@ static void RenderFrame(App &a, SDL_Texture *out) {
         return;
     }
     if (!gTrCur) {
-        // GLES2 에서 ARGB8888 렌더 대상에 YUV 영상을 그리면 빨강·파랑이 뒤바뀜 (SDL 2 의 YUV 셰이더는 대상 형식 바꿈을 모름)
-        // → GLES 는 기본 형식(ABGR8888 = 메모리 RGBA)으로
-        SDL_RendererInfo ri;
-        Uint32 tf = SDL_PIXELFORMAT_ARGB8888;
-        if (SDL_GetRendererInfo(a.r, &ri) == 0 && ri.name && strcmp(ri.name, "opengles2") == 0) tf = SDL_PIXELFORMAT_ABGR8888;
+        Uint32 tf = TargetFormat(a.r);
         gTrCur = SDL_CreateTexture(a.r, tf, SDL_TEXTUREACCESS_TARGET, ToPx(W), ToPx(H));
         gTrPrev = SDL_CreateTexture(a.r, tf, SDL_TEXTUREACCESS_TARGET, ToPx(W), ToPx(H));
         if (!gTrCur || !gTrPrev) {  // 렌더 대상 그림을 못 만들면 전환 없이
@@ -3936,7 +4379,13 @@ static int MoveSel(int sel, int n, bool games, int b) {
     int cols, rows;
     ScreenGeom(games, cols, rows);
     // 캐러셀: 방향대로 한 칸, 다른 방향은 보이는 칸 수만큼
-    if (const Elem *l = (games ? gTheme.layout.games : gTheme.layout.categories).List())
+    if (const Elem *l = (games ? gTheme.layout.games : gTheme.layout.categories).List()) {
+        if (l->style == 1 && l->flow == 1) {  // 옆으로 넘기는 격자: ◀▶ 한 열, ▲▼ 같은 열 안에서 한 칸
+            if (b == 12) return sel >= rows ? sel - rows : sel;
+            if (b == 14) return sel + rows < n ? sel + rows : sel / rows < (n - 1) / rows ? n - 1 : sel;
+            if (b == 13) return sel % rows > 0 ? sel - 1 : sel;
+            return sel % rows < rows - 1 && sel + 1 < n ? sel + 1 : sel;
+        }
         if (l->style == 2) {
             bool hz = l->direction == 0;
             int page = std::max(1, l->visibleItems);
@@ -3945,6 +4394,7 @@ static int MoveSel(int sel, int n, bool games, int b) {
             if (b == (hz ? 13 : 12)) return sel - page;
             return sel + page;
         }
+    }
     if (cols <= 1) return sel + (b == 13 ? -1 : b == 15 ? 1 : b == 12 ? -rows : rows);
     if (b == 12) return sel - 1;
     if (b == 14) return sel + 1;
@@ -3958,12 +4408,25 @@ static int MoveSel(int sel, int n, bool games, int b) {
 static void SaveState(App &a, bool resume = false) {
     if (a.cols.empty()) return;
     mkdir(gHome.c_str(), 0777);
-    std::ofstream o(gHome + "/state.txt");
-    o << a.cols[a.col].name << "\n"
-      << (CurCol(a).games.empty() ? std::string() : CurCol(a).games[a.sel].file) << "\n"
+    const std::vector<Game> &games = CurCol(a).games;
+    std::string file = a.sel >= 0 && a.sel < (int)games.size() ? games[a.sel].file : std::string();
+    int col = a.col, cat = a.catSel;
+    if (InSearch(a) && a.col == (int)a.cols.size() - 1) {  // 검색 결과: 그 게임의 원래 카테고리로 적음
+        col = 0;
+        for (int i = 0; i < (int)a.cols.size() - 1; i++) {
+            if (a.cols[i].virt) continue;
+            const auto &v = a.cols[i].games;
+            if (std::any_of(v.begin(), v.end(), [&](const Game &g) { return g.file == file; })) { col = i; break; }
+        }
+        cat = col;
+    }
+    std::ostringstream o;
+    o << a.cols[col].name << "\n"
+      << file << "\n"
       << (a.mode == Mode::Games ? "games" : "categories") << "\n"
-      << a.catSel << "\n"
+      << cat << "\n"
       << (resume ? "resume" : "") << "\n";
+    SafeWrite(gHome + "/state.txt", o.str());
 }
 
 // always: 실행 후 복귀가 아니어도 위치 복원 (목록 새로 고침 등)
@@ -3975,12 +4438,20 @@ static bool LoadState(App &a, bool always = false) {
     std::getline(in, cat);
     std::getline(in, resume);
     if (!always && resume != "resume") return false;
+    bool found = false;
     for (size_t i = 0; i < a.cols.size(); i++) {
         if (a.cols[i].name != cn) continue;
+        found = true;
         a.col = a.catSel = (int)i;
-        for (size_t j = 0; j < a.cols[i].games.size(); j++)
-            if (a.cols[i].games[j].file == file) a.sel = (int)j;
+        const std::vector<Game> &games = CurCol(a).games;  // 정렬·보기가 적용된 순서
+        a.sel = std::max(0, std::min(a.sel, (int)games.size() - 1));
+        for (size_t j = 0; j < games.size(); j++)
+            if (games[j].file == file) a.sel = (int)j;
         a.mode = mode == "games" ? Mode::Games : Mode::Categories;
+    }
+    if (!found) {  // 보던 카테고리가 없어짐
+        a.mode = Mode::Categories;
+        a.sel = a.top = 0;
     }
     // 카테고리 화면에서 나갔으면(옵션의 RetroArch 등) 그 카테고리 줄로
     if (a.mode == Mode::Categories && !cat.empty()) {
@@ -4027,9 +4498,10 @@ static void LogLaunch(const App &a, const Game &g, const std::string &what, cons
     e += T("  결과: ") + result + "\n";
     entries.insert(entries.begin(), e);
     if (entries.size() > kLogMax) entries.resize(kLogMax);
-    std::ofstream o(path, std::ios::binary | std::ios::trunc);
+    std::ostringstream o;
     o << Fmt(T("# Joy Launcher 실행 기록 (최근 %d개, 최신이 위)"), (int)kLogMax) << "\n\n";
     for (const auto &s : entries) o << s << "\n";
+    SafeWrite(path, o.str());
 }
 
 static void Notice(App &a, const std::string &text, SDL_Color color, Uint32 ms) {
@@ -4044,7 +4516,13 @@ static LaunchCtx MakeLaunchCtx(App &a, const Game *g) {
     LaunchCtx c;
     c.game = g;
     if (!a.cols.empty()) {
-        const Collection &col = a.cols[std::max(0, std::min(a.col, (int)a.cols.size() - 1))];
+        int ci = std::max(0, std::min(a.col, (int)a.cols.size() - 1));
+        if (InSearch(a) && ci == (int)a.cols.size() - 1 && g)  // 검색 결과: 그 게임의 원래 카테고리로 ("검색: ps2" 를 기종으로 읽지 않게)
+            for (int i = 0; i + 1 < (int)a.cols.size(); i++) {
+                const auto &v = a.cols[i].games;
+                if (!a.cols[i].virt && std::any_of(v.begin(), v.end(), [&](const Game &x) { return x.file == g->file; })) { ci = i; break; }
+            }
+        const Collection &col = a.cols[ci];
         c.category = col.name;
         c.shortName = col.shortName;
         c.folders = col.folders;
@@ -4053,8 +4531,29 @@ static LaunchCtx MakeLaunchCtx(App &a, const Game *g) {
     return c;
 }
 
+// 기록(실행 횟수·시간)이 바뀌어 정렬된 목록이 다시 만들어져도 커서는 그 게임에
+static void KeepSel(App &a, const std::string &file) {
+    if (a.cols.empty() || file.empty()) return;
+    const std::vector<Game> &games = CurCol(a).games;
+    for (int i = 0; i < (int)games.size(); i++)
+        if (games[i].file == file) { a.sel = i; break; }
+    Clamp(a);
+}
+static std::string SelFile(App &a) {
+    if (a.cols.empty()) return "";
+    const std::vector<Game> &games = CurCol(a).games;
+    return a.sel >= 0 && a.sel < (int)games.size() ? games[a.sel].file : std::string();
+}
+// 실행한 게임: 횟수·시작 시각 기록
+static void MarkPlayed(App &a, const std::string &file) {
+    std::string cur = SelFile(a);
+    CountPlay(file);
+    BeginPlay(file);
+    KeepSel(a, cur);
+}
+
 // 앱(앱 즐겨찾기·앱 목록의 항목) 실행. 런처는 뒤에 남아 있다가 앱을 끝내면 다시 보인다
-static bool LaunchApp(App &a, const Game &g) {
+static bool LaunchApp(App &a, const Game g) {  // 값으로: MarkPlayed 뒤에는 정렬된 목록이 다시 만들어짐
     if (gDemo) {
         Notice(a, T("데모: 실행 대신 알림 — ") + g.title, kMsgGreen, 2500);
         return false;
@@ -4064,7 +4563,7 @@ static bool LaunchApp(App &a, const Game &g) {
     std::string err;
     bool ok = AppsLaunch(g, err);
     if (ok) gVideoHoldUntil = SDL_GetTicks() + 5000;
-    if (ok) CountPlay(g.file);
+    if (ok) MarkPlayed(a, g.file);
     else Notice(a, T("앱을 실행하지 못했습니다: ") + err, kMsgRed, 4500);
     LogLaunch(a, g, AppsKey(g.file), T("앱"), ok ? std::string(T("실행함")) : T("실패: ") + err);
     return ok;
@@ -4073,7 +4572,7 @@ static bool LaunchApp(App &a, const Game &g) {
 // 게임 실행: 에뮬레이터를 정해(메타데이터 → 롬 폴더의 기종 → 설치된 에뮬레이터) 인텐트로 연다
 static bool LaunchGame(App &a) {
     if (CurCol(a).games.empty()) return false;
-    const Game &g = CurCol(a).games[a.sel];
+    const Game g = CurCol(a).games[a.sel];  // 복사: MarkPlayed 뒤에는 정렬된 목록이 다시 만들어짐
     if (g.launch == kLaunchApp) return LaunchApp(a, g);
     LaunchCtx ctx = MakeLaunchCtx(a, &g);
     LaunchPlan plan;
@@ -4094,7 +4593,7 @@ static bool LaunchGame(App &a) {
     bool ok = plat::StartActivity(plan.args, err);
     if (ok) {
         gVideoHoldUntil = SDL_GetTicks() + 5000;
-        CountPlay(g.file);
+        MarkPlayed(a, g.file);
         Notice(a, Fmt(T("%s 실행 중…"), plan.emulator.c_str()), kMsgBlue, 2500);
     } else {
         Notice(a, Fmt(T("실행하지 못했습니다 (%s)"), plan.emulator.c_str()) + std::string("\n") + err, kMsgRed, 7000);
@@ -4215,13 +4714,9 @@ static std::vector<std::string> RootsTxtFolders() {
     return out;
 }
 static bool RootsTxtWrite(const std::vector<std::string> &lines) {
-    std::string tmp = gHome + "/roots.txt.tmp";
-    {
-        std::ofstream o(tmp, std::ios::binary);
-        for (const auto &l : lines) o << l << "\r\n";
-        if (!o) return false;
-    }
-    return rename(tmp.c_str(), (gHome + "/roots.txt").c_str()) == 0;
+    std::string out;
+    for (const auto &l : lines) out += l + "\r\n";
+    return SafeWrite(gHome + "/roots.txt", out);
 }
 // 폴더 한 줄 더하기 (이미 있으면 그대로). 파일이 없으면 설명 머리말부터
 static bool RootsTxtAdd(const std::string &path) {
@@ -4537,85 +5032,10 @@ static void ResetGpu(App &a, bool all) {
     if (gTrPrev) SDL_DestroyTexture(gTrPrev);
     gTrCur = gTrPrev = nullptr;
     gTrInit = gTrPrevOk = false;
+    FreeReflect();
 }
 
 // ---------------------------------------------------------------- 게임별 롬 삭제 (A50, 스위치 #70 과 같음)
-// 롬 파일과 짝 파일(cue -> bin, m3u -> 디스크, gdi -> 트랙, ccd -> img·sub, mds -> mdf). 롬 폴더 안의 파일만 (.. 경로 제외)
-static void CollectRomFiles(const std::string &file, int depth, std::vector<std::string> &out) {
-    if (std::find(out.begin(), out.end(), file) != out.end()) return;
-    out.push_back(file);
-    if (depth <= 0) return;
-    size_t sl = file.find_last_of('/');
-    std::string dir = sl == std::string::npos ? "" : file.substr(0, sl);
-    size_t dot = file.find_last_of('.');
-    std::string ext = dot == std::string::npos || dot < sl ? "" : LowerAscii(file.substr(dot + 1));
-    std::string stem = dot == std::string::npos || dot < sl ? file : file.substr(0, dot);
-    auto add = [&](std::string rel) {
-        while (!rel.empty() && (rel.back() == '\r' || rel.back() == ' ' || rel.back() == '\t')) rel.pop_back();
-        size_t a = rel.find_first_not_of(" \t");
-        if (a == std::string::npos) return;
-        rel = rel.substr(a);
-        if (rel.size() >= 2 && rel.front() == '"' && rel.back() == '"') rel = rel.substr(1, rel.size() - 2);
-        for (char &c : rel) if (c == '\\') c = '/';
-        if (rel.empty() || rel[0] == '/' || rel.find("..") != std::string::npos) return;
-        std::string p = dir + "/" + rel;
-        struct stat st;
-        if (stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode)) CollectRomFiles(p, depth - 1, out);
-    };
-    std::ifstream in(file);
-    std::string line;
-    if (ext == "cue") {
-        while (std::getline(in, line)) {
-            size_t f = line.find("FILE");
-            if (f == std::string::npos) continue;
-            size_t q1 = line.find('"', f), q2 = q1 == std::string::npos ? q1 : line.find('"', q1 + 1);
-            if (q2 != std::string::npos) add(line.substr(q1 + 1, q2 - q1 - 1));
-        }
-    } else if (ext == "m3u") {
-        while (std::getline(in, line))
-            if (!line.empty() && line[0] != '#') add(line);
-    } else if (ext == "gdi") {
-        bool first = true;
-        while (std::getline(in, line)) {
-            if (first) { first = false; continue; }  // 첫 줄 = 트랙 수
-            // 번호 LBA 형식 섹터크기 "파일 이름" 오프셋
-            std::istringstream ss(line);
-            std::string tok, name;
-            for (int i = 0; i < 4 && ss >> tok; i++) {}
-            std::getline(ss, name);
-            size_t a = name.find_first_not_of(' ');
-            if (a == std::string::npos) continue;
-            name = name.substr(a);
-            if (name[0] == '"') { size_t q = name.find('"', 1); name = q == std::string::npos ? "" : name.substr(1, q - 1); }
-            else name = name.substr(0, name.find(' '));
-            add(name);
-        }
-    } else if (ext == "ccd") {
-        for (const char *e : {".img", ".sub"}) add(stem.substr(sl + 1) + e);
-    } else if (ext == "mds") {
-        add(stem.substr(sl + 1) + ".mdf");
-    }
-}
-
-// 이 게임만 쓰는 그림·영상인지: 파일 이름이 롬 이름과 같거나 롬 이름 폴더 안 (media/<롬>/boxart.png 등)
-static bool OwnMedia(const std::string &media, const std::string &rom) {
-    auto stemOf = [](const std::string &p) {
-        size_t sl = p.find_last_of('/');
-        std::string n = sl == std::string::npos ? p : p.substr(sl + 1);
-        size_t dot = n.find_last_of('.');
-        return LowerAscii(dot == std::string::npos ? n : n.substr(0, dot));
-    };
-    if (media.empty()) return false;
-    std::string rs = stemOf(rom);
-    if (rs.empty()) return false;  // 이름 없는 롬(.xxx): 무엇이든 맞아 버리므로 그림은 지우지 않음
-    if (stemOf(media) == rs) return true;
-    size_t sl = media.find_last_of('/');
-    if (sl == std::string::npos) return false;
-    std::string parent = media.substr(0, sl);
-    size_t ps = parent.find_last_of('/');
-    return LowerAscii(ps == std::string::npos ? parent : parent.substr(ps + 1)) == rs;
-}
-
 // 롬 삭제 (앱 즐겨찾기 항목·런처 카테고리는 대상 아님). 목록·저장된 목록·즐겨찾기·실행 기록·게임별 실행기에서도 뺀다.
 static bool DeleteGame(App &a, const std::string &file, bool media, std::string &msg) {
     const Game *g = nullptr;
@@ -4634,10 +5054,16 @@ static bool DeleteGame(App &a, const std::string &file, bool media, std::string 
         for (const std::string *m : {&g->boxart, &g->screenshot, &g->video})
             if (OwnMedia(*m, file) && std::find(files.begin(), files.end(), *m) == files.end() && stat(m->c_str(), &st) == 0 && S_ISREG(st.st_mode))
                 files.push_back(*m);
-    std::string sigBefore = LibrarySignature(gRoots);  // 지우기 전 목록 서명 (저장된 목록이 최신일 때만 고쳐 씀)
+    // 롬 폴더를 훑는 중에 파일을 지우지 않게 멈춤. 확인이 안 끝난 상태였으면 아래에서 다시 시작
+    bool watching = LibWatchPause();
+    std::string baseNow = LibrarySignatureBase(gRoots), cb, cf;
+    bool cacheOk = ReadCacheSignature(gHome + "/library.cache", cb, cf) && cb == baseNow;
+    // 확인이 끝난 뒤에 폴더가 또 바뀌었을 수 있음: 지우기 전 서명이 저장된 목록과 같을 때만 새 서명으로 저장
+    bool fresh = cacheOk && gLibChecked && LibraryFolderSignature(gRoots) == cf;
     // 롬 본체 먼저: 못 지우면(외장 SD 쓰기 권한 등) 짝 파일·그림도 건드리지 않음
     if (remove(file.c_str()) != 0) {
         msg = T("롬 파일을 지우지 못했습니다 (쓰기 권한이 없거나 사용 중 · 외장 SD 는 기기에 따라 막힐 수 있음)");
+        if (watching) LibWatchResume();
         return false;
     }
     int done = 1, fail = 0;
@@ -4647,25 +5073,35 @@ static bool DeleteGame(App &a, const std::string &file, bool media, std::string 
     for (auto it = gone.begin(); it != gone.end();)
         it = stat(it->c_str(), &st) == 0 ? gone.erase(it) : std::next(it);
     // 기록 정리
-    bool favCh = false, playCh = false;
+    bool favCh = false, playCh = false, timeCh = false;
     for (const auto &f : gone) {
         favCh = gFavSet.erase(f) > 0 || favCh;
         playCh = gPlay.erase(f) > 0 || playCh;
+        timeCh = gPlayTime.erase(f) > 0 || timeCh;
         if (!EmuGameValue(f).empty()) EmuSetGame(f, "");
     }
     if (favCh) SaveFavorites();
     if (playCh) SavePlayCounts();
+    if (timeCh) SavePlayTimes();
     gViewVersion++;
     auto isGone = [&](const Game &x) { return gone.count(x.file) > 0; };
     // 저장된 목록에서도 빼고 새 서명으로 저장 (다음 시작에 전체를 다시 읽지 않게). 원래 오래된 목록이면 그대로 둠 (다음 시작에 다시 읽음)
     {
         std::string cache = gHome + "/library.cache";
         std::vector<Collection> cc;
-        if (LoadLibraryCache(cache, sigBefore, cc)) {
+        if (cacheOk && LoadLibraryCache(cache, cb + "\t" + cf, cc)) {
             for (auto &c : cc)
                 c.games.erase(std::remove_if(c.games.begin(), c.games.end(), isGone), c.games.end());
             cc.erase(std::remove_if(cc.begin(), cc.end(), [](const Collection &c) { return c.games.empty(); }), cc.end());
-            SaveLibraryCache(cache, LibrarySignature(gRoots), cc);
+            if (fresh) {
+                SaveLibraryCache(cache, LibrarySignature(gRoots), cc);
+            } else {  // 폴더 확인이 안 끝난 목록: "모름"으로 저장하고 다시 확인 → 주 루프가 목록을 새로 읽음
+                SaveLibraryCache(cache, baseNow + "\t?", cc);
+                gLibChecked = false;
+                LibWatchStart(gRoots, "?");
+            }
+        } else if (watching) {  // 저장된 목록을 못 고침: 다시 확인해서 새로 읽게
+            LibWatchStart(gRoots, "?");
         }
     }
     // 화면 목록
@@ -4685,6 +5121,83 @@ static bool DeleteGame(App &a, const std::string &file, bool media, std::string 
 }
 
 #ifndef JOY_BUILDER
+// ---------------------------------------------------------------- 게임 이름 검색 (v2.0.0)
+static std::string ColKey(const App &a, int i) {
+    return i >= 0 && i < (int)a.cols.size() ? a.cols[i].shortName + "\x1f" + a.cols[i].name : std::string();
+}
+// 검색 결과를 없애고 검색 전 자리로
+static void CloseSearch(App &a) {
+    if (!InSearch(a)) return;
+    a.cols.pop_back();
+    a.viewSig = 0;
+    a.col = a.catSel = a.sel = a.top = a.view = 0;
+    a.mode = Mode::Categories;
+    for (int i = 0; i < (int)a.cols.size(); i++) {
+        if (ColKey(a, i) == a.searchBack.colKey) {
+            a.col = i;
+            a.mode = a.searchBack.mode;
+            a.view = a.searchBack.view;
+        }
+        if (ColKey(a, i) == a.searchBack.catKey) a.catSel = i;
+    }
+    a.viewFor = a.col;
+    const std::vector<Game> &games = CurCol(a).games;
+    for (int j = 0; j < (int)games.size(); j++)
+        if (games[j].file == a.searchBack.file) a.sel = j;
+    Clamp(a);
+}
+// 찾은 게임 수. 있으면 결과 화면으로 옮김
+static int StartSearch(App &a, const std::string &query) {
+    Collection r;
+    r.name = Fmt(T("검색: %s"), query.c_str());
+    r.sortBy = "zzz";
+    r.shortName = kSearchCat;
+    r.virt = true;
+    std::set<std::string> seen;
+    for (const auto &c : a.cols)
+        if (!c.virt)
+            for (const auto &g : c.games)
+                if (SearchMatch(g.title, query) && seen.insert(g.file).second) r.games.push_back(g);
+    if (r.games.empty()) return 0;
+    if (InSearch(a)) {  // 결과에서 다시 검색: 돌아갈 자리는 처음 것 그대로
+        a.cols.pop_back();
+    } else {
+        const std::vector<Game> &games = CurCol(a).games;
+        a.searchBack.colKey = ColKey(a, a.col);
+        a.searchBack.catKey = ColKey(a, a.catSel);
+        a.searchBack.file = a.sel >= 0 && a.sel < (int)games.size() ? games[a.sel].file : std::string();
+        a.searchBack.mode = a.mode;
+        a.searchBack.view = a.viewFor == a.col ? a.view : 0;
+    }
+    int n = (int)r.games.size();
+    a.cols.push_back(std::move(r));
+    a.col = a.catSel = (int)a.cols.size() - 1;
+    a.sel = a.top = a.view = 0;
+    a.viewFor = a.col;
+    a.viewSig = 0;
+    a.mode = Mode::Games;
+    return n;
+}
+
+// ---------------------------------------------------------------- 세이브 백업 (v2.0.0)
+static const int kBackupKeep = 5;  // 수동·자동 각각 남기는 수
+static std::string BackupRoot() { return gHome + "/backup"; }
+static std::vector<std::string> VolumePaths() {
+    std::vector<std::string> out;
+    for (const auto &v : plat::Volumes()) out.push_back(v.path);
+    return out;
+}
+// 백업 폴더. 상태 저장에 딸린 그림이 갤러리에 나오지 않게 .nomedia 를 둠
+static void PrepareBackupRoot() {
+    mkdir(BackupRoot().c_str(), 0777);
+    std::string nm = BackupRoot() + "/.nomedia";
+    if (!IsFilePath(nm)) std::ofstream(nm).flush();
+}
+static std::string BackupError(const std::string &e) {
+    return e == "empty" ? T("백업할 세이브를 찾지 못했습니다") : e == "space" ? T("저장 공간이 부족합니다")
+         : e == "broken" ? T("백업 파일이 손상되었습니다") : T("파일을 쓰지 못했습니다 · 저장소를 확인하세요");
+}
+
 int main(int argc, char **argv) {
     std::string shot;
     int wantCol = -1, wantSel = -1, wantMode = -1, wantCat = -1, wantOpt = -1, wantOptCat = 0;
@@ -4812,6 +5325,9 @@ int main(int argc, char **argv) {
     (void)homeArg;
     mkdir(gHome.c_str(), 0777);
     gShotMode = !shot.empty();
+    // 지난번에 쓰다 끊긴 기록 파일 되살리기 (설정을 읽기 전에)
+    SafeRecover(gHome);
+    SafeRecover(gHome + "/cache");
     bool firstRun = !std::ifstream(gHome + "/settings.txt").good();  // 처음 실행: 롬 폴더 고르기 창을 연다
     if (!gShotMode) InstallBundledThemes(a);
     LoadSettings();
@@ -4856,6 +5372,9 @@ int main(int argc, char **argv) {
     LoadFavorites();
     LoadAppFav();
     LoadPlayCounts();
+    LoadPlayTimes();
+    if (long long sec = FinishPlay()) log += "[play] " + std::to_string(sec) + " s\n";
+    CleanBackups(BackupRoot());
     gRoots = roots;
     {
         std::string scan;
@@ -4892,7 +5411,7 @@ int main(int argc, char **argv) {
         a.catSel = wantCat;
         a.catTop = CenterTop(a.catSel, false);
     }
-    if (wantOpt >= 0) { a.optPick = true; a.optCat = std::max(0, std::min(3, wantOptCat)); a.optSel = wantOpt; Clamp(a); }
+    if (wantOpt >= 0) { a.optPick = true; a.optCat = std::max(0, std::min(6, wantOptCat)); if (a.optCat == 6) { gBackups = ListBackups(BackupRoot()); BuildMenu(); } a.optSel = wantOpt; Clamp(a); }
     if (wantSel >= 0) a.sel = wantSel;
     if (wantMode >= 0) a.mode = wantMode ? Mode::Games : Mode::Categories;
     Clamp(a);
@@ -5081,6 +5600,30 @@ int main(int argc, char **argv) {
         if (getenv("JOY_SWAP_AB")) { gSwapAB = true; BuildMenu(); }
 #endif
         a.selChanged = SDL_GetTicks() - 1000;
+#ifndef __SWITCH__
+        // 움직임 시험: JOY_SHOT_ANIM="14,8,30" (버튼, 장 수, 간격 ms) — 버튼을 누른 뒤의 화면을 차례로 <이름>_00.png … 로 찍음
+        if (const char *an = getenv("JOY_SHOT_ANIM")) {
+            int b = 14, cnt = 8, gap = 30;
+            sscanf(an, "%d,%d,%d", &b, &cnt, &gap);
+            gAnimAllowed = true;
+            for (int i = 0; i < 60; i++) { Render(a); SDL_Delay(15); }
+            bool games = a.mode == Mode::Games;
+            int &sel = games ? a.sel : a.catSel;
+            sel = MoveSel(sel, games ? (int)CurCol(a).games.size() : (int)a.cols.size(), games, b);
+            Clamp(a);
+            a.selChanged = SDL_GetTicks();
+            for (int i = 0; i < cnt; i++) {
+                for (Uint32 t0 = SDL_GetTicks(); SDL_GetTicks() - t0 < (Uint32)gap;) Render(a);
+                char nm[16];
+                snprintf(nm, sizeof(nm), "_%02d.png", i);
+                SDL_Surface *f = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+                SDL_RenderReadPixels(a.r, nullptr, SDL_PIXELFORMAT_ARGB8888, f->pixels, f->pitch);
+                IMG_SavePNG(f, (shot.substr(0, shot.size() - 4) + nm).c_str());
+                SDL_FreeSurface(f);
+            }
+            return 0;
+        }
+#endif
         Render(a);
 #ifndef __ANDROID__
         // 미리보기 영상까지 찍기: JOY_SHOT_VIDEO=<첫 장면 뒤 더 기다릴 ms> (영상이 없으면 그대로)
@@ -5157,7 +5700,7 @@ int main(int argc, char **argv) {
             MenuPanel(a, m, (W - pw) / 2, py, pw, 150, 0);
             DrawText(a, a.fList, title, W / 2, py + 20, m.text, pw - 40, 1, 0, 0, kScrollMsg);
             ProgressBar(a, m, (W - bw) / 2, py + 70, bw, 14, part);
-            DrawText(a, a.fInfo, PadHint(T("[B] 취소")), W / 2, py + 100, m.dim, pw - 40, 1);
+            DrawHint(a, a.fInfo, PadHint(T("[B] 취소")), W / 2, py + 100, m.dim, pw - 40, 1);
             SDL_RenderPresent(a.r);
         }
         return !cancel;
@@ -5268,6 +5811,16 @@ int main(int argc, char **argv) {
             gEdgeFade = !gEdgeFade;
         } else if (act == MenuAct::EdgeFadeLevel) {
             gEdgeFadeLevel = (gEdgeFadeLevel - 1 + 5 + dir) % 5 + 1;
+        } else if (act == MenuAct::Sort) {  // 고른 게임은 그대로 두고 순서만
+            std::string file;
+            if (!a.cols.empty() && a.sel < (int)CurCol(a).games.size()) file = CurCol(a).games[a.sel].file;
+            gSort = (gSort + 4 + dir) % 4;
+            if (!a.cols.empty()) {
+                const std::vector<Game> &games = CurCol(a).games;
+                for (int i = 0; i < (int)games.size(); i++)
+                    if (games[i].file == file) a.sel = i;
+                Clamp(a);
+            }
         } else if (act == MenuAct::Video) {
             gVideoOn = !gVideoOn;
             ApplyVideo();
@@ -5312,6 +5865,7 @@ int main(int argc, char **argv) {
     // 롬 폴더·에뮬레이터 표·게임 목록 다시 읽기 (SD 카드를 꽂았거나 roots.txt 를 고쳤을 때)
     auto reloadLibrary = [&]() {
         SaveState(a);
+        LibWatchStop();  // 확인하는 스레드가 읽는 에뮬레이터 표를 다시 만들기 전에
         std::string log2;
 #ifdef __ANDROID__
         gRoots = FindRoots("", true, log2);
@@ -5378,6 +5932,88 @@ int main(int argc, char **argv) {
         RootBrowse(a, "\x01");
         Notice(a, T("파일 관리자를 열 수 없어 앱 안에서 찾아봅니다"), kMsgBlue, 4000);
     };
+    // 세이브 백업·복원 진행 창. 손가락이 화면에 닿아도 멈추지 않음 (복원이 중간에 끊기지 않게) — 멈추려면 B·뒤로 가기
+    std::string backupTitle;
+    auto backupProgress = [&](long long done, long long total, const std::string &) {
+        bool old = gTouchCancels;
+        gTouchCancels = false;
+        bool go = drawProgress(Fmt(T("%s  %.1f / %.1f MB"), backupTitle.c_str(), done / 1048576.0, total / 1048576.0), total > 0 ? (double)done / total : 0.0);
+        gTouchCancels = old;
+        return go;
+    };
+    auto raInRoms = [&]() {  // RetroArch 가 세이브를 롬 폴더에 두는 설정인지 (설정 파일을 읽을 수 있을 때만)
+        for (const auto &v : VolumePaths())
+            for (const auto &cfg : RetroArchConfigs(v))
+                if (CfgValue(cfg, "savefiles_in_content_dir") == "true") return true;
+        return false;
+    };
+    auto makeBackup = [&](bool states, bool autoMade) {
+        backupTitle = autoMade ? T("지금 세이브를 자동 백업 중...") : T("세이브 백업 중...");
+        showBusy(backupTitle);
+        char stamp[32] = "backup";
+        time_t now = time(nullptr);
+        if (struct tm *t = localtime(&now)) strftime(stamp, sizeof stamp, "%Y-%m-%d_%H%M%S", t);
+        PrepareBackupRoot();
+        return CreateBackup(BackupRoot(), stamp, FindSaveSources(VolumePaths(), states), autoMade, backupProgress);
+    };
+    auto refreshBackups = [&]() {
+        gBackups = ListBackups(BackupRoot());
+        BuildMenu();
+        Clamp(a);
+    };
+    auto runBackup = [&](bool states) {
+        BackupResult res = makeBackup(states, false);
+        if (res.ok) PruneBackups(BackupRoot(), kBackupKeep, {res.dir});
+        refreshBackups();
+        if (res.canceled) { modal(T("백업을 취소했습니다"), false); return; }
+        if (!res.ok) { modal(T("백업 실패: ") + BackupError(res.error), false); return; }
+        std::string msg = Fmt(T("백업했습니다 (파일 %d개 · %.1f MB)"), res.files, res.bytes / 1048576.0);
+        if (res.failed) msg += Fmt(T(" · 읽지 못한 파일 %d개"), res.failed);
+        else if (raInRoms())
+            msg += T(" · 롬 폴더에 저장되는 RetroArch 세이브는 빠짐");
+        modal(msg, res.failed == 0);
+    };
+    auto runRestore = [&](const BackupInfo b) {
+        BackupResult cur = makeBackup(b.states, true);
+        if (!cur.ok && cur.error != "empty") {  // 지금 세이브를 지키지 못하면 복원하지 않음 (세이브가 하나도 없으면 그대로 진행)
+            refreshBackups();
+            modal(cur.canceled ? std::string(T("복원을 취소했습니다")) : T("복원하지 않음 · 지금 세이브의 자동 백업 실패: ") + BackupError(cur.error), false);
+            return;
+        }
+        if (cur.failed) {  // 빠진 파일이 있는 자동 백업은 남기지 않음
+            for (const auto &x : ListBackups(BackupRoot()))
+                if (x.dir == cur.dir) DeleteBackup(BackupRoot(), x);
+            refreshBackups();
+            modal(Fmt(T("복원하지 않음 · 지금 세이브 중 읽지 못한 파일 %d개"), cur.failed), false);
+            return;
+        }
+        backupTitle = T("세이브 복원 중...");
+        BackupResult res = RestoreBackup(b, backupProgress);
+        // 다 되돌렸을 때만 오래된 백업 정리 (방금 만든 자동 백업·되돌린 백업은 남김)
+        if (res.ok) PruneBackups(BackupRoot(), kBackupKeep, {cur.dir, b.dir});
+        refreshBackups();
+        if (res.canceled) modal(T("복원 중단 · 일부만 되돌렸습니다 (이전 세이브는 '복원 전 자동' 백업에 있음)"), false);
+        else if (!res.ok) modal(T("복원 실패: ") + BackupError(res.error), false);
+        else modal(Fmt(T("세이브를 되돌렸습니다 (파일 %d개)"), res.files), true);
+    };
+    // 게임 이름 검색: 글 입력 창(안드로이드 키보드)을 열고, 결과는 주 반복에서 받음
+    auto openSearch = [&]() {
+        if (plat::OpenTextPrompt(T("게임 이름 (초성 가능)"), T("검색"), T("취소"))) a.textAsking = true;
+        else Notice(a, T("글 입력 창을 열지 못했습니다"), kMsgRed, 3000);
+    };
+    auto runSearch = [&](const std::string &q) {
+        if (q.empty()) return;
+        if (StartSearch(a, q) > 0) {
+            a.optPick = false;
+            a.optCat = 0;
+            gGameCtx = GameCtx();
+            BuildMenu();
+            Clamp(a);
+            a.selChanged = SDL_GetTicks();
+        } else {
+            Notice(a, Fmt(T("찾은 게임이 없습니다: %s"), q.c_str()), kMsgBlue, 2500);
+        }
+    };
     // 옵션 창의 항목 실행. 분류 창에서 연 창(테마 선택·롬 폴더·앱·에뮬레이터·BGM)은 B 로 닫으면 그 분류 창으로 돌아옴
     auto runMenu = [&](int idx) {
         const auto &items = OptItems(a.optCat);
@@ -5386,6 +6022,16 @@ int main(int argc, char **argv) {
         if (OptCatOf(m.act) > 0) {
             a.optCat = OptCatOf(m.act);
             a.optSel = 0;
+            if (a.optCat == 6) refreshBackups();
+        } else if (m.act == MenuAct::Info) {  // 보여 주기만 하는 줄
+        } else if (m.act == MenuAct::Search) {
+            openSearch();
+        } else if (m.act == MenuAct::BackupNow || m.act == MenuAct::BackupAll) {
+            runBackup(m.act == MenuAct::BackupAll);
+            FlushInputs();
+        } else if (m.act == MenuAct::BackupItem) {
+            for (const auto &b : gBackups)
+                if (b.dir == m.arg) { a.backupSel = b; a.backupAsk = 1; }
         } else if (m.act == MenuAct::FtpRecv) {
             openFtp();
         } else if (m.act == MenuAct::Theme) {
@@ -5401,7 +6047,7 @@ int main(int argc, char **argv) {
         } else if (m.act == MenuAct::Update) {
             runUpdate(idx);
         } else if (m.act == MenuAct::Language || m.act == MenuAct::Effects || m.act == MenuAct::EdgeFade || m.act == MenuAct::EdgeFadeLevel || m.act == MenuAct::SwapAB || m.act == MenuAct::Overlay ||
-                   m.act == MenuAct::Video) {
+                   m.act == MenuAct::Video || m.act == MenuAct::Sort) {
             adjust(m.act, 1);
         } else if (m.act == MenuAct::AppFav) {
             openAppPick();
@@ -5420,7 +6066,10 @@ int main(int argc, char **argv) {
             running = false;
         }
     };
+    Uint32 lastAct = SDL_GetTicks();  // 마지막 조작 시각 (뒤에서 확인한 목록을 조작 중에 바꾸지 않으려고)
     auto act = [&](int b) {
+        lastAct = SDL_GetTicks();
+        TouchFrameBegin();  // 다음에 그릴 때까지 지난 화면의 자리를 누르지 않게
         if (a.ftpOpen) {  // FTP 화면: B 로 닫기만
             if (b == 1) closeFtp();
             return;
@@ -5451,6 +6100,7 @@ int main(int argc, char **argv) {
             if (b == 0 || b == 1 || (newer && b == 2)) a.updLink = false;
             return;
         }
+        if (a.textAsking) return;     // 글 입력 창이 열려 있음
         if (a.folderPicking) return;  // 파일 관리자에서 고르는 중 (결과는 주 반복에서 받음)
         if (a.rootPick) {  // 롬 폴더 확인·설정·찾아보기
             int n = (int)a.rootItems.size();
@@ -5542,7 +6192,9 @@ int main(int argc, char **argv) {
                 Notice(a, ch.label.empty() ? std::string(T("이 게임: 폴더·기종 설정을 따릅니다")) : Fmt(T("이 게임: %s 로 실행합니다"), ch.label.c_str()), kMsgGreen, 3000);
             } else if (b == 0 && n > 0) {
                 const EmuChoice &ch = a.emuList[a.emuSel];
+                bool watching = LibWatchPause();  // 확인하는 스레드도 이 표를 읽음
                 EmuSetUser(a.emuKey, ch.label);
+                if (watching) LibWatchResume();
                 a.emuPick = false;
                 Notice(a, ch.label.empty() ? Fmt(T("%s: 자동으로 고릅니다"), a.emuKey.c_str()) : Fmt(T("%s: %s 로 실행합니다"), a.emuKey.c_str(), ch.label.c_str()),
                        kMsgGreen, 3000);
@@ -5560,10 +6212,30 @@ int main(int argc, char **argv) {
                 a.optCat = 0;
                 gGameCtx = GameCtx();
                 BuildMenu();
+                if (a.mode == Mode::Categories) CloseSearch(a);  // 검색 결과를 모두 지웠으면
                 Clamp(a);
                 Notice(a, msg, ok ? kMsgGreen : kMsgRed, ok ? 3000 : 6000);
             }
             if (b == 0 || b == 1) a.delAsk = 0;
+            return;
+        }
+        if (a.backupAsk) {
+            int ask = a.backupAsk;
+            if (ask == 1 && b == 2) a.backupAsk = 2;
+            else if (b == 1) a.backupAsk = ask == 2 ? 1 : 0;
+            else if (b == 0) {
+                a.backupAsk = 0;
+                if (ask == 1) {
+                    runRestore(a.backupSel);
+                    FlushInputs();
+                } else {
+                    bool ok = DeleteBackup(BackupRoot(), a.backupSel);
+                    refreshBackups();
+                    a.message = ok ? T("백업을 지웠습니다") : T("백업을 다 지우지 못했습니다");
+                    a.messageColor = ok ? SDL_Color{40, 100, 60, 240} : SDL_Color{120, 40, 40, 240};
+                    a.messageUntil = SDL_GetTicks() + 2500;
+                }
+            }
             return;
         }
         if (a.bgmPick) {
@@ -5709,19 +6381,25 @@ int main(int argc, char **argv) {
             case 1: case 10: a.exitAsk = true; return;  // 맨 위 화면의 B (또는 +·START): 종료할지 한 번 더 확인
             }
         } else {
+            if (InSearch(a) && (b == 1 || b == 6 || b == 7)) {  // 검색 결과에서 나가기: 검색 전 자리로
+                CloseSearch(a);
+                a.selChanged = SDL_GetTicks();
+                return;
+            }
             switch (b) {
             case 12: case 13: case 14: case 15:
                 a.sel = MoveSel(a.sel, (int)CurCol(a).games.size(), true, b);
                 break;
-            case 6: a.col = (a.col + ncol - 1) % ncol; a.catSel = a.col; a.sel = a.top = 0; break;
-            case 7: a.col = (a.col + 1) % ncol; a.catSel = a.col; a.sel = a.top = 0; break;
+            case 6: a.col = (a.col + ncol - 1) % ncol; a.catSel = a.col; a.sel = a.top = 0; a.viewTipUntil = 0; break;
+            case 7: a.col = (a.col + 1) % ncol; a.catSel = a.col; a.sel = a.top = 0; a.viewTipUntil = 0; break;
             case 0: LaunchGame(a); return;  // 런처는 뒤에 남는다 (에뮬레이터를 끝내면 이 화면으로 돌아옴)
-            case 1: a.mode = Mode::Categories; a.catSel = a.col; break;
+            case 1: a.mode = Mode::Categories; a.catSel = a.col; a.viewTipUntil = 0; break;
             case 8: case 9:  // ZL / ZR: 보기 (전체 → 즐겨찾기 → 최근 실행)
                 CurCol(a);
                 a.view = (a.view + (b == 9 ? 1 : 2)) % 3;
                 a.viewFor = a.col;
                 a.sel = a.top = 0;
+                a.viewTipUntil = SDL_GetTicks() + 2000;
                 break;
             case 11: {  // − (SELECT): 즐겨찾기 넣기/빼기
                 if (CurCol(a).games.empty()) break;
@@ -5801,6 +6479,59 @@ int main(int argc, char **argv) {
         return 0;
     }
     bool updateAlertPending = false;
+    // 뒤에서 하는 롬 폴더 확인의 결과. 바뀌었으면 아무 창도 없고 잠시 조작이 없을 때 목록을 다시 읽음
+    auto pollLibrary = [&](bool atOnce) {
+        LibWatch w = LibWatchPoll();
+        if (w == LibWatch::None || w == LibWatch::Running) return;
+        if (w == LibWatch::Same) {
+            gLibChecked = true;
+            printf("[watch] same %d ms\n", LibWatchMs());
+            LibWatchStop();
+            return;
+        }
+        bool busy = a.messageModal || a.optPick || a.bgmPick || a.themePick || a.packPick || a.appPick || a.emuPick || a.rootPick || a.updLink || a.folderPicking || a.textAsking || a.exitAsk || a.delAsk ||
+                    a.backupAsk || a.ftpOpen || InSearch(a);
+        if (busy || (!atOnce && SDL_GetTicks() - lastAct < 1500)) return;
+        printf("[watch] changed %d ms\n", LibWatchMs());
+        SaveState(a);
+        std::string log;
+        LoadGames(a, true, log);
+        LoadState(a, true);
+        Clamp(a);
+        BuildMenu();
+        FlushInputs();
+        TouchCancel();
+        Notice(a, T("롬 폴더가 바뀌어 게임 목록을 새로 읽었습니다"), kMsgGreen, 2500);
+    };
+    // 터치: 손짓을 고르기·실행으로 (touch.cpp)
+    auto runTouch = [&]() {
+        for (const TouchAction &t : TouchTake()) {
+            if (a.textAsking || a.folderPicking) break;  // 다른 창이 앞에 있음
+            lastAct = SDL_GetTicks();
+            if (t.type == TouchAction::Button) {
+                act(t.button);
+                break;  // 화면이 바뀌었을 수 있음: 남은 손짓은 옛 자리 기준이므로 버림
+            } else if (t.type == TouchAction::Select || t.type == TouchAction::Activate) {
+                if (!t.sel) continue;
+                bool changed = *t.sel != t.index;
+                *t.sel = t.index;
+                if (t.sel == &a.sel || t.sel == &a.catSel) {
+                    if (changed) a.selChanged = SDL_GetTicks();
+                    Clamp(a);
+                }
+                if (t.type == TouchAction::Activate) { act(0); break; }
+            } else if (t.type == TouchAction::LongPress) {  // 길게: 그 칸을 고르고 옵션 창 (Y)
+                if (t.sel && t.index >= 0) {
+                    if (*t.sel != t.index) a.selChanged = SDL_GetTicks();
+                    *t.sel = t.index;
+                    Clamp(a);
+                }
+                act(3);
+            } else if (t.type == TouchAction::Flick && a.mode == Mode::Games) {  // 목록과 엇갈린 방향으로 밀기: 이전·다음 카테고리 (L·R)
+                act(t.dir > 0 ? 7 : 6);
+            }
+        }
+    };
     bool updateNotified = gAutoUpdate != "on" || gShotMode || gDemo || !UpdaterEnabled();
     while (running) {
         if (a.folderPicking) {  // 파일 관리자에서 돌아옴: 고른 폴더 적용 (취소면 창 그대로)
@@ -5814,18 +6545,93 @@ int main(int argc, char **argv) {
                 else if (!r.empty()) chooseRoot(r);
             }
         }
+        if (a.textAsking) {  // 글 입력 창이 닫힘: 찾기 (빈 글 = 취소)
+            std::string q;
+            if (plat::TextPromptResult(q)) {
+                a.textAsking = false;
+                FlushInputs();
+                runSearch(q);
+            }
+        }
+        if (held < 12 && !TouchBusy()) pollLibrary(false);  // 방향 버튼을 누르고 있거나 손가락으로 넘기는 중이면 뒤로
 #ifndef __ANDROID__
+        // 데스크톱 시험: JOY_TOUCH="tap 640 300;drag 640 500 640 200 300;hold 640 300;wait 500;shot a.png;key 1" (화면 좌표) 를 차례로 하고 끝냄
+        if (const char *ts = getenv("JOY_TOUCH")) {
+            auto frames = [&](Uint32 ms) {
+                for (Uint32 t0 = SDL_GetTicks(); SDL_GetTicks() - t0 < ms;) {
+                    TouchUpdate(SDL_GetTicks());
+                    runTouch();
+                    RenderFrame(a, nullptr);
+                    SDL_RenderPresent(a.r);
+                    SDL_Delay(8);
+                }
+            };
+            frames(400);
+            std::stringstream ss(ts);
+            for (std::string cmd; std::getline(ss, cmd, ';');) {
+                std::stringstream cs(cmd);
+                std::string op, file;
+                float x = 0, y = 0, x1 = 0, y1 = 0;
+                int ms = 200;
+                cs >> op;
+                if (op == "tap" || op == "hold") {
+                    cs >> x >> y;
+                    TouchDown(1, x, y, SDL_GetTicks());
+                    frames(op == "hold" ? 700 : 40);
+                    TouchUp(1, SDL_GetTicks());
+                    frames(500);
+                } else if (op == "drag" || op == "pull") {  // pull = 손가락을 떼지 않음
+                    cs >> x >> y >> x1 >> y1 >> ms;
+                    TouchDown(1, x, y, SDL_GetTicks());
+                    for (Uint32 t0 = SDL_GetTicks(), t; (t = SDL_GetTicks() - t0) < (Uint32)ms;) {
+                        TouchMove(1, x + (x1 - x) * t / ms, y + (y1 - y) * t / ms, SDL_GetTicks());
+                        frames(8);
+                    }
+                    TouchMove(1, x1, y1, SDL_GetTicks());
+                    frames(op == "pull" ? 120 : 1);
+                    if (op == "drag") { TouchUp(1, SDL_GetTicks()); frames(2500); }
+                } else if (op == "up") { TouchUp(1, SDL_GetTicks()); frames(600);
+                } else if (op == "wait") { cs >> ms; frames(ms);
+                } else if (op == "key") { cs >> ms; act(ms); frames(500);
+                } else if (op == "shot") {
+                    cs >> file;
+                    RenderFrame(a, nullptr);
+                    int ow = W, oh = H;
+                    SDL_GetRendererOutputSize(a.r, &ow, &oh);
+                    SDL_RenderFlush(a.r);
+                    SDL_RenderSetLogicalSize(a.r, 0, 0);
+                    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
+                    SDL_RenderReadPixels(a.r, nullptr, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch);
+                    IMG_SavePNG(sf, file.c_str());
+                    SDL_FreeSurface(sf);
+                    SDL_RenderSetLogicalSize(a.r, W, H);
+                }
+                printf("TOUCH %s -> mode=%d cat=%d col=%d sel=%d view=%d opt=%d/%d/%d msg=%s\n", cmd.c_str(), (int)a.mode, a.catSel, a.col, a.sel, a.view,
+                       a.optPick, a.optCat, a.optSel, a.message.c_str());
+            }
+            break;
+        }
         // 데스크톱 시험: JOY_KEYS="3,0,0" 버튼을 차례로 누른 뒤 JOY_KEYS_SHOT 에 화면을 찍고 끝냄 (게임별 실행기·롬 삭제 등 창 흐름 확인)
         if (const char *keys = getenv("JOY_KEYS")) {
+            if (getenv("JOY_WATCH")) {  // 뒤에서 하는 롬 폴더 확인이 끝난 다음부터
+                while (LibWatchPoll() == LibWatch::Running) SDL_Delay(5);
+                pollLibrary(true);
+                printf("WATCH -> checked=%d mode=%d col=%d sel=%d msg=%s\n", gLibChecked, (int)a.mode, a.col, a.sel, a.message.c_str());
+            }
             std::stringstream ks(keys);
             for (std::string tok; std::getline(ks, tok, ',');) {
                 act(atoi(tok.c_str()));
+                if (a.textAsking) {
+                    std::string q;
+                    if (plat::TextPromptResult(q)) { a.textAsking = false; runSearch(q); }
+                }
                 printf("KEY %s -> mode=%d col=%d sel=%d opt=%d/%d emuPick=%d delAsk=%d msg=%s\n", tok.c_str(), (int)a.mode, a.col, a.sel,
                        a.optPick, a.optCat, a.emuPick, a.delAsk, a.message.c_str());
             }
             if (const char *ks2 = getenv("JOY_KEYS_SHOT")) {
                 gShotMode = true;
                 a.selChanged = SDL_GetTicks() - 1000;
+                for (int i = 0; i < 30; i++) { Render(a); SDL_Delay(15); }  // 뒤에서 읽는 테마 그림이 다 올라올 때까지
                 Render(a);
                 SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
                 if (sf) {
@@ -5852,7 +6658,7 @@ int main(int argc, char **argv) {
             }
         }
         // 새 버전 알림 창: 다른 확인 창·옵션 창이 닫혀 있을 때 띄움
-        if (updateAlertPending && !a.messageModal && !a.optPick && !a.themePick && !a.packPick && !a.appPick && !a.ftpOpen && !a.exitAsk && !a.folderPicking) {
+        if (updateAlertPending && !a.messageModal && !a.optPick && !a.themePick && !a.packPick && !a.appPick && !a.ftpOpen && !a.exitAsk && !a.folderPicking && !a.textAsking && !a.backupAsk) {
             updateAlertPending = false;
             a.message = PadHint(Fmt(T("새 버전 v%s 이 있습니다 (현재 v%s)  ·  [Y] 옵션 → 새 버전 받기"), gUpdate.version.c_str(), CurrentVersion()));
             a.messageColor = kMsgBlue;
@@ -5867,11 +6673,12 @@ int main(int argc, char **argv) {
         // 화면 비율이 바뀌면 (창 크기 변경·화면 회전) 테마 구성을 다시 맞춘다
         if (LayoutFitKey(gOutAspect) != gTheme.fitKey) LoadTheme(gThemeName);
         ApplyCanvas(a);
-        // 화면 컨트롤러: 켬 = 항상, 자동 = 컨트롤러가 없거나 마지막 입력이 터치일 때
+        // 화면 컨트롤러: 켬 = 항상, 자동 = 연결된 컨트롤러가 없을 때만. 목록·도움말은 늘 직접 누를 수 있으므로(touch.cpp)
+        // 컨트롤러가 있는 기기에서 화면을 만졌다고 띄우지 않는다
 #ifdef __ANDROID__
-        bool wantOverlay = gOverlayMode == "on" || (gOverlayMode == "auto" && (lastInput == InTouch || (lastInput == InNone && pads.empty())));
+        bool wantOverlay = gOverlayMode == "on" || (gOverlayMode == "auto" && pads.empty() && lastInput != InPad);
 #else
-        bool wantOverlay = gOverlayMode == "on" || (gOverlayMode == "auto" && lastInput == InTouch);  // 데스크톱: 키보드가 있으므로 터치했을 때만
+        bool wantOverlay = gOverlayMode == "on" || (gOverlayMode == "auto" && pads.empty() && lastInput == InTouch);  // 데스크톱: 키보드가 있으므로 터치했을 때만
 #endif
         if (overlayOn && !wantOverlay) {
             std::vector<OverlayPress> rel;
@@ -5886,6 +6693,7 @@ int main(int argc, char **argv) {
             // ---- 앱 상태 (다른 앱으로 갔다가 돌아옴)
             if (e.type == SDL_APP_WILLENTERBACKGROUND) {
                 inBackground = true;
+                TouchReset();
                 VideoStop();
                 BgmPause();
                 held = -1;
@@ -5899,6 +6707,11 @@ int main(int argc, char **argv) {
                 gBattery.nextRead = 0;
                 held = -1;
                 if (!a.appPick) RebuildAppFavorites(a, true);
+                {   // 하고 온 게임의 플레이 시간 (정렬된 목록이면 순서가 바뀌므로 커서는 그 게임에)
+                    std::string cur = SelFile(a);
+                    if (long long sec = FinishPlay()) SDL_Log("[play] %lld s", sec);
+                    KeepSel(a, cur);
+                }
                 SaveState(a);            // 복귀 표시 지움 (런처가 살아 있었음)
                 Clamp(a);
                 a.selChanged = SDL_GetTicks() - 1000;
@@ -5910,9 +6723,24 @@ int main(int argc, char **argv) {
             // ---- 화면 컨트롤러 (터치)
             if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION) {
                 std::vector<OverlayPress> ev;
-                OverlayEvent(e, overlayOn, ev);
+                float px = 0, py = 0;
+                bool ok = false, over = OverlayEvent(e, overlayOn, ev, px, py, ok);
                 for (const auto &p : ev) press(swapAB(p.button), p.down);
-                if (e.type == SDL_FINGERDOWN) lastInput = InTouch;  // 감춰져 있었으면 다음 프레임부터 보임 (이번 터치는 버튼으로 치지 않음)
+                if (e.type == SDL_FINGERDOWN) {
+                    lastInput = InTouch;
+                    gTouchUi = true;
+                    if (over) TouchCancel();
+                }
+                if (!over) {  // 화면 컨트롤러의 버튼이 아닌 곳: 목록·도움말을 직접 누르기·밀기 (컨트롤러가 연결되어 있어도)
+                    int ow = W, oh = H;
+                    SDL_GetRendererOutputSize(a.r, &ow, &oh);
+                    float k = std::min(ow / (float)W, oh / (float)H);  // 실제 점 → 화면 좌표 (비율이 달라 생긴 양옆 여백 빼고)
+                    float x = (px - (ow - W * k) / 2) / k, y = (py - (oh - H * k) / 2) / k;
+                    if (e.type == SDL_FINGERUP) TouchUp(e.tfinger.fingerId, e.tfinger.timestamp);
+                    else if (ok && e.type == SDL_FINGERDOWN) TouchDown(e.tfinger.fingerId, x, y, e.tfinger.timestamp);
+                    else if (ok) TouchMove(e.tfinger.fingerId, x, y, e.tfinger.timestamp);
+                    runTouch();
+                }
                 continue;
             }
             // ---- 게임 컨트롤러 (Xbox·플스·스위치 프로·휴대기 내장 패드 등)
@@ -5943,6 +6771,8 @@ int main(int argc, char **argv) {
                 }
                 if (e.type == SDL_CONTROLLERBUTTONDOWN) {
                     lastInput = InPad;
+                    gTouchUi = false;
+                    TouchCancel();
                     usePad(SDL_GameControllerFromInstanceID(e.cbutton.which));  // 지금 쓰는 컨트롤러 기준으로 버튼 이름 표시
                 }
                 press(b, e.type == SDL_CONTROLLERBUTTONDOWN);
@@ -5953,7 +6783,7 @@ int main(int argc, char **argv) {
                 if (e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
                     bool &st = e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? padZL : padZR;
                     bool on = v > 16000;
-                    if (on && !st) { lastInput = InPad; act(e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? 8 : 9); }
+                    if (on && !st) { lastInput = InPad; gTouchUi = false; TouchCancel(); act(e.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? 8 : 9); }
                     st = on;
                 } else if (SDL_GameController *gc = SDL_GameControllerFromInstanceID(e.caxis.which)) {
                     int x = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTY);
@@ -5965,6 +6795,8 @@ int main(int argc, char **argv) {
                         padStickDir = dir;
                         if (dir >= 0) {
                             lastInput = InPad;
+                            gTouchUi = false;
+                            TouchCancel();
                             press(dir, true);
                         } else if (held >= 12 && held <= 15) {
                             held = -1;
@@ -5991,7 +6823,8 @@ int main(int argc, char **argv) {
                 case SDLK_y: case SDLK_MENU: b = 3; break;
                 }
                 if (b >= 0) {
-                    if (e.key.keysym.sym != SDLK_AC_BACK) lastInput = InPad;
+                    TouchCancel();
+                    if (e.key.keysym.sym != SDLK_AC_BACK) { lastInput = InPad; gTouchUi = false; }
                     if (!e.key.repeat || (b >= 12 && b <= 15)) act(b);
                 }
             }
@@ -6000,18 +6833,21 @@ int main(int argc, char **argv) {
             act(held);
             nextRepeat = SDL_GetTicks() + 70;
         }
+        TouchUpdate(SDL_GetTicks());
+        runTouch();
         BgmUpdate();
         RenderFrame(a, nullptr);
         // 미리보기 영상: 창(옵션·앱 목록·알림 등)이 화면을 가리면 멈추고, 선택이 잠시 멈춰 있으면 시작
         // 물러나는 프레임이나 게임을 막 실행한 뒤에 다시 시작하면 다른 앱 뒤에서 소리가 나므로 그때도 멈춘 채로 둔다
         bool videoHold = inBackground || (gVideoHoldUntil && (Sint32)(gVideoHoldUntil - SDL_GetTicks()) > 0);
         VideoEndFrame(SDL_GetTicks() - a.selChanged, !videoHold && !(a.optPick || a.bgmPick || a.themePick || a.packPick || a.appPick || a.emuPick ||
-                                                                     a.exitAsk || a.updLink || a.rootPick || a.ftpOpen || a.messageModal));
+                                                                     a.exitAsk || a.updLink || a.rootPick || a.ftpOpen || a.messageModal || a.backupAsk || a.textAsking));
         if (overlayOn) OverlayDraw(a.r, gPadStartSelect);
         SDL_RenderPresent(a.r);
     }
     // 끝내기 전에 소리를 줄이고 오디오·스레드를 모두 닫는다
     BgmShutdown(400);
+    LibWatchStop();
     FtpServerStop();
     ImgLoaderStop();
     VideoStop();
