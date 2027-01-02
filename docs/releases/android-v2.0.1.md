@@ -17,6 +17,7 @@
 - **보기 전환(ZL/ZR) 안내**: 누르면 보기 3개와 지금 보기 설명을 2초간 표시
 - **레트로게임갤러리테마 글자·그림 확대**, 기본 테마에 지금 보기 표시 추가. 기존 사용자는 옵션 → 테마 설정 → 테마 선택 → «기본 테마 받기» 로 다시 받아야 적용
 - 설정·즐겨찾기·게임 목록 등을 쓰는 도중 꺼져도 이전 내용이나 새 내용이 남게 저장
+- **상태·내비게이션 막대 숨김 수정** (1월 3일 재배포): 홈이나 다른 앱에서 런처로 돌아왔을 때 막대가 남던 문제. 먼저 올라온 2.0.1 을 설치했다면 업데이트 알림이 나오지 않으므로 이 apk 를 다시 받아 덮어 설치
 - 테마 제작: 스위치판 2.0.1 의 새 문법(바닥 반사, 그림 움직임, 옆 넘김 격자 등) 지원
 
 ### English summary
@@ -26,3 +27,4 @@
 - **New theme «Noan Gallery Theme»**, larger text in the Retro Game Gallery Theme (download the stock themes again to get it)
 - **On-screen controller «Auto»** now appears only when no controller is connected
 - The saved game list is shown first and ROM folders are checked in the background; view switching (ZL/ZR) shows a short guide; record files are written safely; theme syntax of the Switch version 2.0.1 is supported
+- Fixed (Jan 3 re-release): the status and navigation bars stayed visible after returning to the launcher. If you installed the earlier 2.0.1, no update notice appears, so download this apk again and install it over the old one

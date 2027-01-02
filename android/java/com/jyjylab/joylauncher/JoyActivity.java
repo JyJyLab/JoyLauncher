@@ -28,6 +28,10 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -89,6 +93,44 @@ public class JoyActivity extends SDLActivity {
         StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
         JoyCrashLog.install(this);  // 꺼짐 기록 (/JoyLauncher/crash_log.txt)
         super.onCreate(savedInstanceState);
+    }
+
+    // ---- 전체 화면: 런처가 물러날 때 SDL 이 창을 "전체 화면 아님"(FORCE_NOT_FULLSCREEN)으로 바꾸고, 돌아와도 되돌리지 않는 일이 있어
+    // 상태·내비게이션 막대가 남거나, 막대는 없어도 그 자리가 검은 띠로 빈다. 돌아올 때마다 창 설정 전체를 다시 적는다
+    private final Runnable hideBars = new Runnable() {
+        @Override
+        @SuppressWarnings("deprecation")
+        public void run() {
+            try {
+                Window w = getWindow();
+                View v = w.getDecorView();
+                w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                w.clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
+                int flags = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+                v.setSystemUiVisibility(flags);
+                if (Build.VERSION.SDK_INT >= 30) {
+                    w.setDecorFitsSystemWindows(false);
+                    WindowInsetsController c = v.getWindowInsetsController();
+                    if (c != null) {
+                        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                        c.hide(WindowInsets.Type.systemBars());
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "hideBars: " + t);
+            }
+        }
+    };
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        View v = getWindow().getDecorView();
+        v.removeCallbacks(hideBars);
+        if (!hasFocus) return;
+        v.post(hideBars);
+        v.postDelayed(hideBars, 600);  // 돌아오는 움직임이 끝난 뒤 한 번 더 (그 사이 다시 나타난 경우)
     }
 
     @Override
